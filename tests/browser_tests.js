@@ -250,6 +250,12 @@ test('T3.5 repair does not take its Negative from the open Subject [A3]',async()
  await reset(make({},F));await run(recipes.dark);$('accept').click();await until(()=>!dirty,4000);panel({subject:'animal'})
  await repair([{x:320,y:500},{x:340,y:560}]);let neg=last('/detail').negative;$('cancelAI').click();$('exitMask').click()
  check(!/\b(human|person|people|man|1boy)\b/.test(neg),'repairing a human layer sends: '+neg.match(/human.{0,40}/)?.[0])})
+test('T3.14 repair sends the Negative the picture was made with and leaves the panel as it was [A3]',async()=>{
+ for(let k of ['dark','base','p11']){await reset(make({},F));await run(recipes[k]);let want=last('/generate').negative;$('accept').click();await until(()=>!dirty,4000);scramble(k);let was=JSON.stringify(getPanel58())
+ await repair([{x:320,y:500},{x:340,y:560}]);$('cancelAI').click();$('exitMask').click();check(last('/detail').negative===want,k+': '+last('/detail').negative);check(JSON.stringify(getPanel58())===was,k+': panel changed')}})
+test('T3.15 repairing a hand drawing: no words against people from the open Subject, typed words stay [A3]',async()=>{
+ await reset(make({},F));panel({subject:'animal'});$('neg57').value+=', my word';await repair([{x:320,y:500},{x:340,y:560}]);let neg=last('/detail').negative;$('cancelAI').click();$('exitMask').click()
+ check(!/human|person|1boy/.test(neg)&&/watermark/.test(neg)&&/my word/.test(neg),neg)})
 test('T3.6 generating does not need one particular history file [L3]',async()=>{
  await reset(make({},F));panel();await tell('/__preset',{hide:'record'})
  try{await generateAI();check(candidate,'message shown: '+$('notice').textContent)}finally{await tell('/__preset',{hide:''})}})

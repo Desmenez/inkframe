@@ -277,7 +277,7 @@ let tiles=[]
 for(let i=Math.floor(u/T);i<Math.ceil((u+w)/T);i++)for(let j=Math.floor(v/T);j<Math.ceil((v+h)/T);j++){
 let k=i+','+j;tiles.push([k,i*T-u,j*T-v]);if(src.tiles[k]){await fetchTile(src.tiles[k].id);if(src.mask[k])await fetchTile(src.mask[k].id);c.drawImage(composite(src,k),i*T-u,j*T-v)}}
 let preset=await presetAI(),image=source.toDataURL(),denoise=+$('editNoise').value
-let opts={model:preset.model,lora:preset.lora,...styleParams(),style:$('ref57').checked?preset.style:'',stylePower:plan57().stylePower,pose:0,ref:'',weight:0,seed,strength:0,image,source:image,mask:mask.toDataURL(),prompt:'LineAniAF, black and white manga linework',negative:plan57().negative,instruction,denoise}
+let opts={model:preset.model,lora:preset.lora,...styleParams(),style:$('ref57').checked?preset.style:'',stylePower:plan57().stylePower,pose:0,ref:'',weight:0,seed,strength:0,image,source:image,mask:mask.toDataURL(),prompt:'LineAniAF, black and white manga linework',negative:negative58(src),instruction,denoise}
 let im=new Image();im.src=await (await post('/detail',opts)).text();await im.decode()
 let out={...structuredClone(src),id:uid(),name:src.name+' · Fix',sourceId:src.id,locked:false,instruction,repairSeed:seed,denoise} // seed, kind and prompt stay those of the generated picture
 let count=0
@@ -357,6 +357,11 @@ if(p.prompt===full&&p.negative===neg)return {prompt,kind,settings58:settingsAI()
 setPanel58({...old,kind:'full',neg57:neg,promptAI:''})
 return {prompt:full.replace(/^LineAniAF, (lineart, )?/,''),kind:'full',settings58:settingsAI(),exact:false}
 }finally{setPanel58(keep)}}
+// The Negative for a repair follows the picture that is repaired, not the Subject that happens to be open. A picture without stored values
+// (drawn by hand, imported) has no known Subject: the typed Negative is used without the words that keep people out.
+function negative58(l){let v=l.settings58,keep=getPanel58()
+try{setPanel58(v?{...keep,pack58:v.presetName,subject57:v.subject,dir58:v.direction,weight58:v.directionPower,action58:v.action,neg57:v.negative,promptAI:l.prompt||''}:{...keep,subject57:'free',dir58:'auto',neg57:keep.neg57.replace(noPeople,'')})
+return plan57().negative}finally{setPanel58(keep)}}
 async function presetAI(){let r=await fetch('/preset');if(!r.ok)throw Error('อ่านค่าเริ่มต้นของ AI ไม่ได้ • เปิด INKFRAME ใหม่')
 let p=await r.json();if($('ref57').checked&&!p.style)throw Object.assign(Error('ไม่พบภาพอ้างอิง P11 • ปิด "ใช้ภาพอ้างอิง P11" แล้วลองใหม่'),{notice:true});return p}
 function options58(preset,image,seed,strength,plan){return {model:preset.model,lora:preset.lora,style:plan.stylePower?preset.style:'',pose:0,ref:'',weight:0,seed,strength,image,...plan}}
@@ -369,10 +374,11 @@ let suffix={character:'isolated subject, pure white background, no scenery',full
 let plan=compose58(t,k,hint,suffix,$('neg57').value.trim()),{prompt,negative}=plan
 $('inspect57').textContent=k==='cut'?'ตัดพื้นหลังโดยไม่เจน':'Positive\nmonochrome, manga, greyscale, black ink, high contrast, '+prompt+', masterpiece, best quality, very aesthetic\n\nNegative\n'+negative+'\n\nP11 reference '+stylePower+' · Sketch '+$('sk').value+' · Seed '+$('seedAI').value
 return {...plan,stylePower,subject:t}}
+const noPeople=', human, person, people, man, woman, boy, girl, 1girl, 1boy, human face, human hair, portrait, humanoid, anthropomorphic'
 function subject57(){directions58();
 let t=$('subject57').value
 $('kind').value=({human:'character',animal:'full',background:'bg',object:'full',effect:'line',free:'full'})[t]
-$('neg57').value='color, text, watermark, signature, blurry, low quality, photorealistic, 3d'+(['human','free'].includes(t)?'':', human, person, people, man, woman, boy, girl, 1girl, 1boy, human face, human hair, portrait, humanoid, anthropomorphic')
+$('neg57').value='color, text, watermark, signature, blurry, low quality, photorealistic, 3d'+(['human','free'].includes(t)?'':noPeople)
 $('ref57').checked=t==='human'&&$('pack58').value!=='dark';$('power').disabled=!$('ref57').checked
 $('crop57').value=['animal','object'].includes(t)?'smart':'all';plan57()}
 $('subject57').onchange=subject57
