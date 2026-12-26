@@ -102,6 +102,16 @@ test('T1.10 cutting the background: a flipped layer is sent as seen, a scaled on
  for(let o of [pose['flip X'],{x:20,y:100,s:.5}]){await reset(make(o,x=>{x.fillStyle='white';x.fillRect(300,300,480,700);x.fillStyle='black';F(x)}));let a=await shot(d.layers),b=bounds(L()),c=await run({kind:'cut',crop:'all'}),im=await pic(last('/cut').source),k=canvas(im.width,im.height),x=ctx(k);x.drawImage(im,0,0)
  check(im.width===b.r-b.x,'width '+im.width);if(o.fx){let p=x.getImageData(0,0,k.width,1).data;check(p[0]>200&&p[(k.width-1)*4]<50,'sent mirrored')}
  let q=differ(a,await shot([c]));check(!q,q+' px differ');$('cancelAI').click()}})
+test('T1.11 a picture made from a faint sketch has opacity 100%, the sketch stays faint [A4]',async()=>{
+ for(let [o,crop] of [[pose.plain,'all'],[pose['rotate+flip+scale'],'all'],[pose['rotate 30'],'manual']]){await reset(make({...o,alpha:20,blend:'multiply'},F));let src=L(),was=freeze(src),full=await shot([{...src,alpha:100}])
+  if(crop==='manual')region57={x:250,y:250,r:800,b:1010,id:src.id};let c=await run({crop});check(c.alpha===100,'preview opacity '+c.alpha);check(c.blend==='multiply','blend changed: '+c.blend)
+  let k=differ(full,await shot([c]));check(!k,'result: '+k+' px differ from a full black drawing');$('accept').click();await until(()=>!dirty,4000);let saved=await server()
+  check(saved.layers[1].alpha===100&&$('alpha').value==='100','accepted opacity '+saved.layers[1].alpha);check(saved.layers[0].alpha===20&&freeze(d.layers[0])===was,'the sketch changed');check(saved.versions[0].alpha===20&&saved.versions[1].alpha===100,'old versions: '+saved.versions.map(v=>v.alpha))
+  let a=await openAsset();check(a.alpha===100,'stored picture '+a.alpha);libraryDialog.close()
+  $('undo').click();check(d.layers.length===1&&freeze(L())===was,'undo')}})
+test('T1.12 repairing and cutting the background keep the opacity of the drawing [A4]',async()=>{
+ await reset(make({...pose.plain,alpha:35},F));let c=await repair([{x:320,y:500},{x:340,y:620}]);check(c.alpha===35,'repair '+c.alpha);$('cancelAI').click();$('exitMask').click()
+ for(let o of [pose.plain,pose['flip X']]){await reset(make({...o,alpha:35},F));c=await run({kind:'cut',crop:'all'});check(c.alpha===35&&L().alpha===35,'cut '+c.alpha);$('cancelAI').click()}})
 
 // ---------- T2 saving ----------
 const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}
