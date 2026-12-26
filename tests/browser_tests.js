@@ -148,6 +148,34 @@ test('T1.18 an old version never lands outside the page, a faraway one stays whe
  $('redo').click();let a=await shot([L()]);await cover(a,old(0),'same version again')
  $('cancelAI').click()}
  await reset(make({x:-110,y:40},dot));let src=structuredClone(L());await run({crop:'all'});await accept();let c=old(0);check(c.x===-110&&c.y===40,'moved without need to '+[c.x,c.y])})
+// a layer enlarged so far that its size on the page is over 40 million px. The page is as large as the layer, "wide" looks at all of it.
+const big=x=>{x.fillRect(100,100,300,1100);x.fillRect(100,100,1100,250);x.fillRect(100,600,700,200);x.fillRect(900,900,300,300)} // 1100 x 1100
+const huge={'scale 6':{s:6},'rotate+flip X':{s:6,r:30,fx:-1},'flip Y':{s:6.5,fy:-1},'rotate+flip Y, 30 times':{s:30,r:-50,fy:-1}}
+async function wide(l){let c=canvas(800,800),a=[ctx(c),800,800,800/d.w,0,0,[l]];await Promise.all(render(...a));render(...a);let p=ctx(c).getImageData(0,0,800,800).data,o={p,m:0};for(let i=0;i<p.length;i+=4)if(p[i]<128)o.m++;return o}
+// 160: this far zoomed out, a line between two tiles can be 128, half grey
+const alike=(a,b)=>{let c=0;for(let y=2;y<798;y++)for(let x=2;x<798;x++){let i=(y*800+x)*4,v=a.p[i]>160,hit=false;for(let q=-1;q<2&&!hit;q++)for(let r=-1;r<2;r++)if(b.p[i+(q*800+r)*4]>160===v){hit=true;break}if(!hit)c++}return c}
+const fits=async(a,l,info)=>{let b=await wide(l),k=alike(a,b)+alike(b,a);check(a.m>50000&&!k,info+': '+k+' px differ')}
+const held=l=>{let b=bounds(l);return [b.r-b.x,b.b-b.y]}
+async function enlarge(o,paint=big){await reset(make(o,paint));let l=L();d.w=d.h=Math.ceil(1700*l.s);let p=pivot(l);l.x+=d.w/2-p.x;l.y+=d.h/2-p.y;await save();return l}
+for(let [name,o] of Object.entries(huge))test('T1.19 a layer enlarged over the limit can be generated, same place and size: '+name+' [G1]',async()=>{
+ let src=await enlarge(o),was=freeze(src),a=await wide(src),c=await run({crop:'all'}),[w,h]=held(c);check(w*h<=4e7&&w*h>3.9e7&&Math.max(w,h)<=16384,'stored '+[w,h]);check(c.s>1&&!c.x&&!c.y&&!c.r,'transform '+[c.x,c.y,c.s,c.r])
+ await fits(a,c,'result');check(Number.isInteger(c.s*T),'tile edges between page px: '+c.s)
+ let ink=canvas(1200,1200),ix=ctx(ink),mid=world(src,250,650),at=Math.round(mid.x/c.s/T)*T*c.s-600,down=Math.round(mid.y/c.s/T)*T*c.s-600;render(ix,1200,1200,1,-at,-down,[c]);let px=ix.getImageData(0,598,1200,4).data,line=ix.getImageData(598,0,4,1200).data
+ for(let v of [px,line])for(let i=4;i<v.length;i+=4)if(v[i]>40&&v[i]<215&&Math.min(v[i-4],255)<40&&v[i+4]<40)check(false,'a fine line between two tiles')
+ let im=await pic(last('/generate').image),e=canvas(800,800),x=ctx(e),f=inkBox(src),W=im.width,H=im.height,s=Math.min(W/(f.r-f.x),H/(f.b-f.y))*.94;x.fillStyle='white';x.fillRect(0,0,800,800);x.scale(800/d.w,800/d.w);x.drawImage(im,(f.x+f.r-W/s)/2,(f.y+f.b-H/s)/2,W/s,H/s)
+ let seen={p:x.getImageData(0,0,800,800).data},k=alike(a,seen)+alike(seen,a);check(!k,'sent picture: '+k+' px differ from the screen')
+ await accept();check(freeze(d.layers[0])===was,'source changed');await fits(a,old(0),'old version');$('cancelAI').click()
+ set('angle',(L().r+25)%360);$('flipX').click();edit(()=>{L().s*=.7;L().x+=99});let b=await wide(L());await fits(b,old(0),'old version after changes');await accept();await fits(b,old(1),'AI picture again');$('cancelAI').click();check(freeze(d.layers[0])===was,'source changed later')})
+test('T1.20 cutting the background and a chosen region on a layer enlarged over the limit [G1]',async()=>{
+ let src,a,c,paper=x=>{x.fillStyle='white';x.fillRect(100,100,1100,1100);x.fillStyle='black';big(x)},usual=window.fetch
+ // the mock cut paints empty (transparent) corners and edges black, so here the picture comes back as it was sent
+ for(let name of ['flip Y','rotate+flip X']){src=await enlarge(huge[name],paper);a=await wide(src);window.fetch=(u,o)=>u==='/cut'?Promise.resolve(new Response(JSON.parse(o.body).source)):usual(u,o)
+  try{c=await run({kind:'cut',crop:'all'})}finally{window.fetch=usual}let [w,h]=held(c);check(w*h<=4e7&&c.s>1,'stored '+[w,h]+' scale '+c.s);await fits(a,c,'cut '+name);await accept();await fits(a,old(0),'cut, old version '+name);$('cancelAI').click()}
+ for(let o of [huge['scale 6'],huge['rotate+flip X']]){src=await enlarge(o);a=await wide(src);region57={x:50,y:560,r:1250,b:1250,id:src.id};if(!o.r)region57.y=60;let q=docBox(src,region57);check((q.r-q.x)*(q.b-q.y)>4e7,'setup: region is under the limit')
+  c=await run({crop:'manual'});check([c.s,c.r,c.x,c.y,c.fx].join()===[src.s,src.r,src.x,src.y,src.fx].join(),'region: the layer moved');await fits(a,c,'region');if(o.r)check(c.tiles['0,0'].id===src.tiles['0,0'].id||c.tiles['1,0'].id===src.tiles['1,0'].id,'the rest was redrawn')
+  await accept();await fits(a,old(0),'region, old version');$('cancelAI').click()}})
+test('T1.21 up to the limit nothing changes: one stored px is one page px [G1]',async()=>{
+ for(let o of [{s:5.7},{s:3.9,r:45,fx:-1}]){let src=await enlarge(o),f=inkBox(src),c=await run({crop:'all'}),b=bounds(c);check(c.s===1&&[b.x,b.y,b.r,b.b].join()===[f.x,f.y,f.r,f.b].join(),'scale '+c.s+' box '+[b.x,b.y,b.r,b.b]+' page '+[f.x,f.y,f.r,f.b]);$('cancelAI').click()}})
 
 // ---------- T2 saving ----------
 const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}

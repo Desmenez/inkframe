@@ -436,7 +436,8 @@ subject57()
 
 
 // A flipped, turned or scaled layer goes to the AI the way the screen shows it. The box is in whole document px: "rect" of AiFrame, docs/V06-INTERFACE.md section 3.
-function docBox(l,b){let p=[[b.x,b.y],[b.r,b.y],[b.x,b.b],[b.r,b.b]].map(v=>world(l,...v)),e=1e-6,xs=p.map(v=>v.x),ys=p.map(v=>v.y)
+// k = page px in one stored px: 1, or more when the whole size would be over the limit.
+function docBox(l,b,k=1){let p=[[b.x,b.y],[b.r,b.y],[b.x,b.b],[b.r,b.b]].map(v=>world(l,...v)),e=1e-6,xs=p.map(v=>v.x/k),ys=p.map(v=>v.y/k)
 return {x:Math.floor(Math.min(...xs)+e),y:Math.floor(Math.min(...ys)+e),r:Math.ceil(Math.max(...xs)-e),b:Math.ceil(Math.max(...ys)-e)}}
 async function generateAI(){
 if(busyAI||g||exporting)return
@@ -457,9 +458,11 @@ if(!ctx(crop).getImageData(0,0,w,h).data.some((v,i)=>i%4===3&&v))throw Error('�
 if($('crop57').value==='smart'){let rect=smart57(crop);if(rect){
 let {l,t,r,b:bt}=rect;w=r-l;h=bt-t;let small=canvas(w,h);ctx(small).drawImage(crop,-l,-t);crop=small;b={x:b.x+l,y:b.y+t,r:b.x+r,b:b.y+bt}}}
 // Cutting the background of a layer that is only scaled keeps its own pixels: it already looks like the screen.
-let turned=src.r%360!==0||src.fx<0||src.fy<0||src.s!==1&&kind!=='cut',area=b,view=crop,m=matrix(src)
-if(turned){b=docBox(src,area);w=b.r-b.x;h=b.b-b.y
-if(w*h>40000000||Math.max(w,h)>16384)throw Error('ภาพบน Canvas ใหญ่เกินไป • ลดขนาดเลเยอร์หรือเลือกกรอบให้เล็กลง')
+let turned=src.r%360!==0||src.fx<0||src.fy<0||src.s!==1&&kind!=='cut',area=b,view=crop,m=matrix(src),k=1
+if(turned){for(;;){b=docBox(src,area,k);w=b.r-b.x;h=b.b-b.y;let over=Math.max(Math.sqrt(w*h/40000000),Math.max(w,h)/16384);if(over<=1)break;k=Math.ceil(k*over*T)/T}
+// Too large on the page: prepare and store fewer px. From here on "document" px are k page px; the scale of the result makes up for it.
+// k is a multiple of 1/T: tile edges stay on whole page px, so no fine lines show between tiles in an export.
+if(k>1)m=new DOMMatrix().scale(1/k).multiply(m)
 view=canvas(w,h);let x=ctx(view);x.translate(-b.x,-b.y);x.transform(m.a,m.b,m.c,m.d,m.e,m.f);x.drawImage(crop,area.x,area.y)}
 let result=view.toDataURL(),prompt=$('promptAI').value.trim(),strength=+$('sk').value,stylePower=+$('power').value,historyId
 if(kind!=='cut'){
@@ -478,7 +481,7 @@ let warning=''
 if(kind==='character'||kind==='cut'){showAI('กำลังตัดพื้นหลัง…');try{result=await (await post('/cut',{source:result})).text()}catch(e){if(kind==='cut')throw e;warning='ตัดพื้นหลังไม่ได้ • แสดงภาพพื้นขาว '}}
 let im=new Image();im.src=result;await im.decode()
 // The result is placed in document coordinates. Only a chosen region goes back into the layer's own coordinates, so the rest of the drawing keeps its pixels.
-let place={};if(turned){let q=home(src).multiply(m.inverse());place={x:0,y:0,s:1,r:0,fx:1,fy:1,home:[q.a,q.b,q.c,q.d,q.e,q.f]}}
+let place={};if(turned){let q=home(src).multiply(m.inverse());place={x:0,y:0,s:k,r:0,fx:1,fy:1,home:[q.a,q.b,q.c,q.d,q.e,q.f]}}
 if(turned&&$('crop57').value==='manual'){let c=canvas(area.r-area.x,area.b-area.y),x=ctx(c),q=m.inverse();x.translate(-area.x,-area.y);x.transform(q.a,q.b,q.c,q.d,q.e,q.f);x.drawImage(im,b.x,b.y);im=c;b=area;w=c.width;h=c.height;place={}}
 // The AI drew a new picture: a faint sketch does not make it faint. Cutting the background keeps the user's own drawing, so it keeps its opacity.
 let out={...src,...place,alpha:kind==='cut'?src.alpha:100,id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id,instruction:undefined,repairSeed:undefined,denoise:undefined} // a new picture has no repair values
