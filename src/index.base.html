@@ -957,7 +957,8 @@ $('ref57').checked=v.ref;$('power').disabled=!v.ref}
 // Up to 0.5.9 a repaired picture was stored with kind "repair" and the Seed of the repair: the Seed of the generated picture is not known.
 let old=a.kind==='repair'
 if(a.prompt!=null||!a.instruction)$('promptAI').value=a.prompt||'';if(a.seed!=null&&!old)$('seedAI').value=a.seed
-for(let [k,v] of [['sk',a.strength],['power',a.stylePower]])if(v!=null){$(k).value=v;$(k).dispatchEvent(new Event('input'))}
+// Weight 0 with P11 off only means "not used": keep a usable weight for when P11 is switched on.
+for(let [k,v] of [['sk',a.strength],['power',a.stylePower]])if(v!=null){if(k==='power'&&!v&&!$('ref57').checked)v=$(k).defaultValue;$(k).value=v;$(k).dispatchEvent(new Event('input'))}
 if(['character','line','bg','full','cut'].includes(a.kind))$('kind').value=a.kind
 if(a.instruction){$('fixPrompt').value=a.instruction;$('editSeed').value=a.repairSeed??a.seed;$('editNoise').value=a.denoise}
 $('panelAI').scrollIntoView({block:'nearest'});plan57();say(old?'นำค่า AI มาใช้แล้ว • ภาพซ่อมรุ่นเก่าไม่ได้เก็บ Seed และชนิดภาพเดิมไว้ ตรวจสองช่องนี้ก่อนเจน':a.exact===false?'นำค่า AI มาใช้แล้ว • ประวัติรุ่นเก่า Prompt อาจไม่ตรงทั้งหมด':'นำค่า AI มาใช้แล้ว')}))

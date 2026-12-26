@@ -273,6 +273,9 @@ test('T3.10 no preset anywhere: works without P11, clear message with P11 [L3]',
 test('T3.7 P11 has an effect when switched on after a Dark Ink B asset [L4]',async()=>{
  await reset(make({},F));await run(recipes.dark);$('cancelAI').click();panel();await openAsset();await useValues()
  $('ref57').click();check($('ref57').checked,'setup');check(plan57().stylePower>0,'reference weight stays 0')})
+test('T3.16 weight 0 chosen with P11 on is kept, only an unused weight is replaced [L4]',async()=>{
+ await reset(make({},F));await run({subject:'human',set:{power:0}});$('cancelAI').click();scramble('dark');await openAsset();await useValues();check($('ref57').checked&&+$('power').value===0,'chosen 0 became '+$('power').value)
+ await run(recipes.dark);let want=last('/generate');$('cancelAI').click();panel();await openAsset();await useValues();check(+$('power').value===.4&&$('pv').textContent==='0.40','weight '+$('power').value+' shown '+$('pv').textContent);await same(want)})
 
 // ---------- T4 thin lines ----------
 const swords={'300x8':x=>x.fillRect(560,700,300,8),'450x14':x=>x.fillRect(560,700,450,14),'450x30':x=>x.fillRect(560,700,450,30),'upright 10x260':x=>x.fillRect(420,240,10,260)}
