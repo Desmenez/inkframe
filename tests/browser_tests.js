@@ -398,6 +398,45 @@ test('T1.39 a region of the result does not fade again; cutting, repairing and t
    if(crop==='manual'){let k=farOff(src,page,await fullShot(displayLayers())),s=stored(src,c,1);check(k<=2&&s.out<=1,name+' cut: outside the region '+k+', '+s.out);check(c.tiles['0,0'].id===src.tiles['0,0'].id,'cut: an untouched tile was made anew')}$('cancelAI').click()}
   let src=await onGrey(make({...pose[name],alpha:37},soft));c=await repair([{x:320,y:500},{x:340,y:620}]);check(c.alpha===37&&c.tiles['1,1'].id===src.tiles['1,1'].id,'repair '+c.alpha);$('cancelAI').click();$('exitMask').click()}})
 
+// a picture with ink on many tiles that is ready at a bad moment: nothing gets lost
+const bigFile=async(w=1300,h=1100)=>{let c=canvas(w,h),x=ctx(c),g=x.createLinearGradient(0,0,w,h);g.addColorStop(0,'rgb(200,30,60)');g.addColorStop(1,'rgb(20,90,220)');x.fillStyle=g;x.fillRect(0,0,w,h);x.fillStyle='black';for(let i=0;i<w;i+=90)x.fillRect(i,(i*7)%h,40,300)
+ return new File([await new Promise(r=>c.toBlob(r))],'big.png',{type:'image/png'})}
+// adds a file the way the button does, and holds the picture back until go()
+async function late(file){
+ let proto=HTMLImageElement.prototype,real=proto.decode,free,gate=new Promise(r=>free=r);proto.decode=async function(){if(this.src.startsWith('blob:'))await gate;return real.call(this)}
+ let bag=new DataTransfer();bag.items.add(file);$('file').files=bag.files;let done=$('file').onchange({target:{files:bag.files,value:''}});proto.decode=real
+ let state={ready:false};done.then(()=>state.ready=true,e=>state.ready=e);return {go:async()=>{free();await sleep(500)},end:async()=>check(await until(()=>state.ready,4000)===true,'the picture never came: '+state.ready)}}
+const whole=l=>[l.tiles,l.mask].every(m=>Object.values(m).every(t=>images.has(t.id)))
+const wholeAll=at=>{for(let l of d.layers)check(whole(l),at+': '+l.name+' lost its picture')}
+const picture=async(l,file)=>{let im=await createImageBitmap(file);check(Object.keys(l.tiles).length===9,'tiles '+Object.keys(l.tiles).length);for(let [k,t] of Object.entries(l.tiles)){let [i,j]=k.split(',').map(Number),c=canvas();ctx(c).drawImage(im,-i*T,-j*T);let a=pixels(c),b=pixels(images.get(t.id)),m=0;for(let q=0;q<a.length;q++)m=Math.max(m,Math.abs(a[q]-b[q]));check(m<=1,'picture tile '+k+' differs by '+m)}}
+const reopen=async at=>{let was=JSON.stringify(d.layers.map(boxOf0)),page=await fullShot(d.layers),m=0;await save();check(!dirty,at+': not saved: '+$('status').textContent)
+ images.clear();await start();await Promise.all(d.layers.flatMap(l=>[l.tiles,l.mask].flatMap(v=>Object.values(v).map(t=>fetchTile(t.id)))));let now=await fullShot(d.layers);for(let i=0;i<now.length;i++)m=Math.max(m,Math.abs(now[i]-page[i]));check(JSON.stringify(d.layers.map(boxOf0))===was&&m<=1,at+': opened again it differs by '+m)}
+for(let t of ['G-Pen','Eraser','Hatching','Line','Frame','Move','Lasso','mask'])test('T1.45 a picture arrives while drawing: '+t+' [I1]',async()=>{
+ let file=await bigFile(),drag=async arrive=>{
+  await reset(make({},F));edit(()=>{d.layers.push(layer('top'));n=0});await save();undo=[];redo=[];refresh();choose(t==='mask'?'G-Pen':t);if(t==='mask')$('mask').click();let wait=arrive&&await late(file)
+  let to=(type,x,y)=>fire(type,{x:x*z+ox,y:y*z+oy});to('pointerdown',250,320);for(let x of [350,450])to('pointermove',x,x+20);if(arrive)await wait.go();for(let x of [600,900])to('pointermove',x,x-60);to('pointerup',900,840);to('lostpointercapture',900,840);if(arrive)await wait.end()}
+ let keep=size;size=40;try{
+  await drag(false);let layers=d.layers.length,want=d.layers.map(l=>sum(l)+[l.x,l.y]),steps=undo.length;check(steps>0,'the drag did nothing')
+  await drag(true);check(d.layers.length===layers+1,'layers '+d.layers.length);let k=n,l=L();check(l.name==='big.png','active: '+l.name);wholeAll('arrived');await picture(l,file)
+  check(JSON.stringify(d.layers.filter(v=>v!==l).map(v=>sum(v)+[v.x,v.y]))===JSON.stringify(want),'the drag is not the same as without the picture');check(undo.length===steps+1,undo.length+' undo steps, without the picture '+steps)
+  await save();check(!dirty,'not saved: '+$('status').textContent)
+  let end=await fullShot(d.layers),same=async at=>{wholeAll(at);let a=await fullShot(d.layers);check(a.every((v,i)=>v===end[i]),at+': the page differs')}
+  $('undo').click();check(d.layers.length===layers&&JSON.stringify(d.layers.map(v=>sum(v)+[v.x,v.y]))===JSON.stringify(want),'undo of the picture');while(undo.length)$('undo').click();check(d.layers.length===2,'undo of all');while(redo.length)$('redo').click();await same('redo of all')
+  await reopen('opened again');await picture(d.layers[k],file);n=0;choose('G-Pen');let was=sum(L());stroke();check(sum(L())!==was,'cannot draw on');await reopen('drawn on')}finally{size=keep;mode='';choose('G-Pen')}})
+test('T1.45 a picture arrives while an AI picture or an old version is looked at [I1]',async()=>{
+ let file=await bigFile();for(let kind of ['full','cut','repair','old version']){
+  await reset(make({},F));if(kind==='old version'){await run({crop:'all'});await accept()}let src=L(),count=d.layers.length,wait=await late(file)
+  let c=kind==='repair'?await repair([{x:320,y:500},{x:340,y:620}]):kind==='old version'?old(0):await run({kind,crop:'all'}),was=sum(c);await wait.go()
+  check(whole(c),kind+': the preview lost its picture');check(L()===src,kind+': another layer is active under the preview');await accept();check(d.layers.some(l=>l.id===c.id&&sum(l)===was),kind+': the accepted picture');await wait.end()
+  check(d.layers.length===count+2&&L().name==='big.png',kind+': layers '+d.layers.length);wholeAll(kind);await picture(L(),file);await reopen(kind)}})
+test('T1.45 a picture arrives while two layers are merged [I1]',async()=>{
+ let file=await bigFile();await reset(make({},F));edit(()=>{d.layers.push(make({x:30,y:20},F));n=1});await save();let page=await fullShot(d.layers),wait=await late(file)
+ // the last tile of the lower layer has to be loaded first, and that takes a while
+ let low=d.layers[0],id=Object.values(low.tiles).at(-1).id,im=images.get(id),proto=HTMLImageElement.prototype,real=proto.decode,free,gate=new Promise(r=>free=r);images.delete(id)
+ proto.decode=async function(){if(this.src.includes('/tile/'))await gate;return real.call(this)};pending.set(id,gate.then(()=>{images.set(id,im);pending.delete(id)}))
+ try{let done=merge55();await sleep(200);check(document.body.inert,'setup: the merge is over');await wait.go();free();await done}finally{proto.decode=real}
+ await wait.end();check(d.layers.length===2&&L().name==='big.png','layers '+d.layers.map(l=>l.name));wholeAll('merged');await picture(L(),file);let k=0,now=await fullShot(d.layers.slice(0,1));for(let i=0;i<now.length;i++)k=Math.max(k,Math.abs(now[i]-page[i]));check(k<=2,'the merged layer differs by '+k);await reopen('merged')})
+
 // ---------- T2 saving ----------
 const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}
 const fire=(type,p,o={})=>C.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'mouse',button:0,buttons:1,...at(p),...o}))

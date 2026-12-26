@@ -559,7 +559,10 @@ on('resize',()=>edit(()=>{d.w=Math.round(Math.max(256,Math.min(8192,+$('w').valu
 on('extend',()=>edit(()=>d.h=Math.min(200000,d.h+d.slice)))
 $('slice').onchange=e=>edit(()=>d.slice=Math.round(Math.max(128,Math.min(4096,+e.target.value))))
 function put(map,k,c,box){let id=uid();images.set(id,c);map[k]={id,box}}
-async function addImage(src,name,meta={}){let im=new Image();im.src=src;await im.decode();let l=Object.assign(layer(name),meta);l.s=Math.min(1,d.w/im.width);l.x=(d.w-l.s*im.width)/2;l.y=Math.max(0,(C.height/2-oy)/z-l.s*im.height/2)
+async function addImage(src,name,meta={}){let im=new Image();im.src=src;await im.decode()
+// The picture may be ready while the pen is down, an AI picture is looked at or layers are merged. It waits: the end of a stroke clears away tiles that no layer uses yet.
+while(g||busyAI||document.body.inert)await new Promise(r=>setTimeout(r,50))
+let l=Object.assign(layer(name),meta);l.s=Math.min(1,d.w/im.width);l.x=(d.w-l.s*im.width)/2;l.y=Math.max(0,(C.height/2-oy)/z-l.s*im.height/2)
 for(let y=0;y<im.height;y+=T)for(let x=0;x<im.width;x+=T){let c=canvas();ctx(c).drawImage(im,-x,-y);put(l.tiles,[x/T,y/T],c,[0,0,Math.min(T,im.width-x),Math.min(T,im.height-y)])}
 insert(l);choose('Move')}
 on('import',()=>$('file').click());$('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;let src=URL.createObjectURL(f);try{await addImage(src,f.name)}finally{URL.revokeObjectURL(src);e.target.value=''}}
