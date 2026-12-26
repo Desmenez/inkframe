@@ -104,7 +104,7 @@ test('T1.10 cutting the background: a flipped layer is sent as seen, a scaled on
  let q=differ(a,await shot([c]));check(!q,q+' px differ');$('cancelAI').click()}})
 test('T1.11 a picture made from a faint sketch has opacity 100%, the sketch stays faint [A4]',async()=>{
  for(let [o,crop] of [[pose.plain,'all'],[pose['rotate+flip+scale'],'all'],[pose['rotate 30'],'manual']]){await reset(make({...o,alpha:20,blend:'multiply'},F));let src=L(),was=freeze(src),full=await shot([{...src,alpha:100}])
-  if(crop==='manual')region57={x:250,y:250,r:800,b:1010,id:src.id};let c=await run({crop});check(c.alpha===100,'preview opacity '+c.alpha);check(c.blend==='multiply','blend changed: '+c.blend)
+  if(crop==='manual')region57={x:250,y:250,r:800,b:1010,id:src.id};let c=await run({crop});check(c.alpha===100,'preview opacity '+c.alpha);check(c.blend==='source-over','preview blend '+c.blend)
   let k=differ(full,await shot([c]));check(!k,'result: '+k+' px differ from a full black drawing');$('accept').click();await until(()=>!dirty,4000);let saved=await server()
   check(saved.layers[1].alpha===100&&$('alpha').value==='100','accepted opacity '+saved.layers[1].alpha);check(saved.layers[0].alpha===20&&freeze(d.layers[0])===was,'the sketch changed');check(saved.versions[0].alpha===20&&saved.versions[1].alpha===100,'old versions: '+saved.versions.map(v=>v.alpha))
   let a=await openAsset();check(a.alpha===100,'stored picture '+a.alpha);libraryDialog.close()
@@ -268,6 +268,38 @@ test('T1.31 repair: a layer that is only moved or scaled sends the very same pic
   let u=280-80,v=440-80,w=520+80-u,h=670+80-v,a=canvas(w,h),x=ctx(a),b=canvas(w,h),y=ctx(b);x.fillStyle='white';x.fillRect(0,0,w,h);for(let k of ['0,0','0,1','1,0','1,1']){let [i,j]=k.split(',');if(l.tiles[k])x.drawImage(composite(l,k),i*T-u,j*T-v)}
   y.fillStyle='black';y.fillRect(0,0,w,h);y.translate(-u,-v);traceMask(y,{w:80,p:strokes},'white');let q=last('/detail'),at=JSON.stringify(o)
   check(q.source===a.toDataURL()&&q.image===q.source,'the picture changed at '+at);check(q.mask===b.toDataURL(),'the strokes changed at '+at);$('cancelAI').click();$('exitMask').click()}})
+
+// a grey layer lies below, and the ink is grey: each mode gives another picture there (except Multiply for pure black lines)
+const grey=x=>{x.fillStyle='#808080';F(x)},under=()=>Object.assign(make({},x=>{x.fillStyle='#a0a0a0';x.fillRect(0,0,1536,1536)}),{name:'below'})
+const onGrey=async l=>{await reset(l);edit(()=>{d.layers.unshift(under());n=1});await save();check(!dirty,'setup save failed');return L()}
+const exact=(a,b)=>{let c=0;for(let i=0;i<a.p.length;i++)if(Math.abs(a.p[i]-b.p[i])>2)c++;return c}
+for(let blend of ['multiply','screen','overlay'])test('T1.32 a new AI picture is Normal, the sketch keeps its mode: '+blend+' [A6]',async()=>{
+ for(let [o,opts] of [[pose.plain,{crop:'all'}],[pose.plain,{kind:'character',crop:'smart'}],[pose['rotate+flip+scale'],{kind:'line',crop:'all'}],[pose['rotate 30'],{crop:'manual'}]]){
+  let where=()=>{if(opts.crop==='manual')region57={x:250,y:250,r:800,b:1010,id:L().id}},id=(opts.kind||'full')+' '+opts.crop+': '
+  await onGrey(make({...o,alpha:20},grey));where();await run(opts);let request=JSON.stringify(last('/generate'))
+  let src=await onGrey(make({...o,alpha:20,blend},grey)),was=freeze(src),page=await shot(d.layers);where();let c=await run(opts)
+  check(JSON.stringify(last('/generate'))===request,id+'the AI got something else than from a Normal sketch')
+  check(c.blend==='source-over'&&c.alpha===100,id+'preview '+c.blend+' '+c.alpha);let want=await shot([d.layers[0],{...c,blend:'source-over',alpha:100}]),seen=await shot(displayLayers()),k=exact(want,seen)
+  check(blend==='multiply'&&opts.kind==='line'||exact(want,await shot([d.layers[0],{...c,blend}]))>1000,id+'test art shows no difference between the modes');check(!k,id+'preview: '+k+' values differ from Normal')
+  check(d.layers.length===2&&freeze(L())===was,id+'changed by preview');$('cancelAI').click();check(d.layers.length===2&&freeze(L())===was&&!exact(page,await shot(d.layers)),id+'cancel')
+  where();await run();await accept();k=exact(want,await shot(d.layers));check(!k,id+'accepted: '+k+' values differ from Normal')
+  let saved=await server();check(saved.layers[2].blend==='source-over'&&saved.layers[2].alpha===100&&$('blend').value==='source-over',id+'saved '+saved.layers[2].blend)
+  check(saved.layers[1].blend===blend&&freeze(d.layers[1])===was,id+'the sketch changed');check(saved.versions.map(v=>v.blend).join()===blend+',source-over',id+'old versions: '+saved.versions.map(v=>v.blend))
+  let a=await openAsset();check(a.blend==='source-over',id+'stored picture '+a.blend);libraryDialog.close()
+  $('undo').click();check(d.layers.length===2&&freeze(L())===was&&L().visible&&!exact(page,await shot(d.layers)),id+'undo');$('redo').click();check(L().blend==='source-over',id+'redo')}})
+test('T1.33 repairing and cutting the background keep the blend mode of the drawing [A6]',async()=>{
+ for(let blend of ['multiply','screen','overlay','source-over']){await onGrey(make({...pose.plain,blend},grey));let c=await repair([{x:320,y:500},{x:340,y:620}]);check(c.blend===blend,'repair of '+blend+': '+c.blend);await accept();check(L().blend===blend&&(await server()).layers[2].blend===blend,'accepted repair '+L().blend)
+  for(let [o,crop] of [[pose.plain,'all'],[pose['flip X'],'all'],[pose['rotate 30'],'manual']]){await onGrey(make({...o,blend},grey));if(crop==='manual')region57={x:250,y:250,r:800,b:1010,id:L().id};c=await run({kind:'cut',crop});check(c.blend===blend,'cut of '+blend+': '+c.blend);await accept();check(L().blend===blend&&d.layers[1].blend===blend,'accepted cut '+L().blend)}}})
+test('T1.34 old versions keep the blend mode they had, also AI pictures of older projects [A6]',async()=>{
+ await onGrey(make({...pose.plain,blend:'multiply'},grey));await run({crop:'all'});await accept()
+ for(let [i,mode] of [[0,'multiply'],[1,'source-over'],[0,'multiply']]){check(old(i).blend===mode,'version '+i+' came back as '+candidate.blend);await accept();check(L().blend===mode,'accepted as '+L().blend)}
+ // 0.5.9 gave the AI picture the mode of the sketch
+ let src=await onGrey(make({...pose.plain,blend:'multiply'},grey)),out={...structuredClone(src),id:uid(),family:src.id,name:'T · AI',kind:'full',prompt:'test',seed:1,sourceId:src.id}
+ edit(()=>{archive(src);archive(out);L().visible=false;d.layers.push(out);n=2});await save();let doc=await server(),was=JSON.stringify([doc.layers,doc.versions]),page=await shot(d.layers)
+ await start();check(JSON.stringify([d.layers,d.versions])===was,'the old project was rewritten');check(!exact(page,await shot(d.layers)),'the old project looks different')
+ n=2;refresh();check(old(1).blend==='multiply','old AI picture came back as '+candidate.blend);$('cancelAI').click()
+ edit(()=>L().name='touched');await save();check((await server()).layers.map(l=>l.blend).join()==='source-over,multiply,multiply','changed by saving')
+ await run({crop:'all'});await accept();check(L().blend==='source-over'&&d.layers[2].blend==='multiply','a new picture from an old one: '+L().blend)})
 
 // ---------- T2 saving ----------
 const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}
