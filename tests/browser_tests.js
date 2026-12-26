@@ -302,6 +302,17 @@ test('T3.14 repair sends the Negative the picture was made with and leaves the p
 test('T3.15 repairing a hand drawing: no words against people from the open Subject, typed words stay [A3]',async()=>{
  await reset(make({},F));panel({subject:'animal'});$('neg57').value+=', my word';await repair([{x:320,y:500},{x:340,y:560}]);let neg=last('/detail').negative;$('cancelAI').click();$('exitMask').click()
  check(!/human|person|1boy/.test(neg)&&/watermark/.test(neg)&&/my word/.test(neg),neg)})
+const fix=async()=>{let was=JSON.stringify(getPanel58());await repair([{x:320,y:500},{x:340,y:560}]);$('cancelAI').click();$('exitMask').click();check(JSON.stringify(getPanel58())===was,'panel changed');return last('/detail').negative}
+test('T3.17 words typed into the Negative after generating are sent with a repair [N1]',async()=>{
+ for(let k of ['dark','base','p11','plain']){await reset(make({},F));await run(recipes[k]||{subject:'human',prompt:'1boy'});let want=last('/generate').negative;$('accept').click();await until(()=>!dirty,4000)
+  check(await fix()===want,k+', nothing typed: '+last('/detail').negative)
+  $('neg57').value+=', extra fingers, (torn, blurry, ragged edge:1.2)\nEXTRA fingers,, '+want.split(', ')[0].toUpperCase()+', ';check(await fix()===want+', extra fingers, (torn, blurry, ragged edge:1.2)',k+': '+last('/detail').negative)}})
+test('T3.18 with another Subject open only the typed words are added, not its own words [N1]',async()=>{
+ await reset(make({},F));await run({subject:'human',prompt:'1boy',set:{neg57:'my own negative'}});let want=last('/generate').negative;$('accept').click();await until(()=>!dirty,4000)
+ for(let subject of ['animal','object','background','effect','free','human']){panel({subject});let box=$('neg57').value;check(await fix()===want,subject+': '+last('/detail').negative)
+  for(let text of [box+', extra fingers','extra fingers, '+box,box.replace(', blurry',', extra fingers, blurry'),box.replace(', portrait',', extra fingers'),box.toUpperCase().replaceAll(', ',' ,')+',extra fingers']){if(!/extra/.test(text))continue;$('neg57').value=text;check(await fix()===want+', extra fingers',subject+' / '+text+' -> '+last('/detail').negative)}}
+ panel({subject:'human'});$('neg57').value+=', 1girl';check(await fix()===want+', 1girl','own word, no such automatic word: '+last('/detail').negative)
+ panel({subject:'animal'});$('neg57').value+=', 1girl';check(await fix()===want+', 1girl','own word next to the automatic one: '+last('/detail').negative)})
 test('T3.6 generating does not need one particular history file [L3]',async()=>{
  await reset(make({},F));panel();await tell('/__preset',{hide:'record'})
  try{await generateAI();check(candidate,'message shown: '+$('notice').textContent)}finally{await tell('/__preset',{hide:''})}})

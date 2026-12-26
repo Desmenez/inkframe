@@ -369,9 +369,14 @@ return {prompt:full.replace(/^LineAniAF, (lineart, )?/,''),kind:'full',settings5
 }finally{setPanel58(keep)}}
 // The Negative for a repair follows the picture that is repaired, not the Subject that happens to be open. A picture without stored values
 // (drawn by hand, imported) has no known Subject: the typed Negative is used without the words that keep people out.
+// Words added to the Negative by hand are sent too: all that is in the box, except one of each word the open Subject put there itself.
+function words58(t){let out=[''],deep=0;for(let c of t){if(c==='\n'||c===','&&!deep){out.push('');deep=0;continue}deep=Math.max(0,deep+(c==='('?1:c===')'?-1:0));out[out.length-1]+=c}
+return out.map(v=>v.trim()).filter(Boolean)}
+function typed58(box,subject,sent){let low=t=>words58(t.toLowerCase()),auto=low(negative57(subject)),have=new Set(low(sent))
+return words58(box).filter(w=>{w=w.toLowerCase();let i=auto.indexOf(w);if(i>=0){auto.splice(i,1);return false}return !have.has(w)&&!!have.add(w)})}
 function negative58(l){let v=l.settings58,keep=getPanel58()
 try{setPanel58(v?{...keep,pack58:v.presetName,subject57:v.subject,dir58:v.direction,weight58:v.directionPower,action58:v.action,neg57:v.negative,promptAI:l.prompt||''}:{...keep,subject57:'free',dir58:'auto',neg57:keep.neg57.replace(noPeople,'')})
-return plan57().negative}finally{setPanel58(keep)}}
+let sent=plan57().negative;return v?[sent,...typed58(keep.neg57,keep.subject57,sent)].filter(Boolean).join(', '):sent}finally{setPanel58(keep)}}
 async function presetAI(){let r=await fetch('/preset');if(!r.ok)throw Error('อ่านค่าเริ่มต้นของ AI ไม่ได้ • เปิด INKFRAME ใหม่')
 let p=await r.json();if($('ref57').checked&&!p.style)throw Object.assign(Error('ไม่พบภาพอ้างอิง P11 • ปิด "ใช้ภาพอ้างอิง P11" แล้วลองใหม่'),{notice:true});return p}
 function options58(preset,image,seed,strength,plan){return {model:preset.model,lora:preset.lora,style:plan.stylePower?preset.style:'',pose:0,ref:'',weight:0,seed,strength,image,...plan}}
@@ -385,10 +390,11 @@ let plan=compose58(t,k,hint,suffix,$('neg57').value.trim()),{prompt,negative}=pl
 $('inspect57').textContent=k==='cut'?'ตัดพื้นหลังโดยไม่เจน':'Positive\nmonochrome, manga, greyscale, black ink, high contrast, '+prompt+', masterpiece, best quality, very aesthetic\n\nNegative\n'+negative+'\n\nP11 reference '+stylePower+' · Sketch '+$('sk').value+' · Seed '+$('seedAI').value
 return {...plan,stylePower,subject:t}}
 const noPeople=', human, person, people, man, woman, boy, girl, 1girl, 1boy, human face, human hair, portrait, humanoid, anthropomorphic'
+function negative57(t){return 'color, text, watermark, signature, blurry, low quality, photorealistic, 3d'+(['human','free'].includes(t)?'':noPeople)}
 function subject57(){directions58();
 let t=$('subject57').value
 $('kind').value=({human:'character',animal:'full',background:'bg',object:'full',effect:'line',free:'full'})[t]
-$('neg57').value='color, text, watermark, signature, blurry, low quality, photorealistic, 3d'+(['human','free'].includes(t)?'':noPeople)
+$('neg57').value=negative57(t)
 $('ref57').checked=t==='human'&&$('pack58').value!=='dark';$('power').disabled=!$('ref57').checked
 $('crop57').value=['animal','object'].includes(t)?'smart':'all';plan57()}
 $('subject57').onchange=subject57
