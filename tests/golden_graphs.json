@@ -1,0 +1,500 @@
+{
+ "dark": {
+  "1": {
+   "class_type": "CheckpointLoaderSimple",
+   "inputs": {
+    "ckpt_name": "animagine.safetensors"
+   }
+  },
+  "10": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "INK",
+    "images": [
+     "9",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "LoraLoader",
+   "inputs": {
+    "clip": [
+     "1",
+     1
+    ],
+    "lora_name": "LineAniRedmondV2-Lineart-LineAniAF.safetensors",
+    "model": [
+     "1",
+     0
+    ],
+    "strength_clip": 0.25,
+    "strength_model": 0.25
+   }
+  },
+  "2": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "11",
+     1
+    ],
+    "text": "monochrome, manga, greyscale, black ink, high contrast, LineAniAF, test, masterpiece, best quality, very aesthetic"
+   }
+  },
+  "3": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "11",
+     1
+    ],
+    "text": "color"
+   }
+  },
+  "4": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "FILE.png"
+   }
+  },
+  "5": {
+   "class_type": "ControlNetLoader",
+   "inputs": {
+    "control_net_name": "scribble.safetensors"
+   }
+  },
+  "6": {
+   "class_type": "ControlNetApplyAdvanced",
+   "inputs": {
+    "control_net": [
+     "5",
+     0
+    ],
+    "end_percent": 0.78,
+    "image": [
+     "4",
+     0
+    ],
+    "negative": [
+     "3",
+     0
+    ],
+    "positive": [
+     "2",
+     0
+    ],
+    "start_percent": 0,
+    "strength": 0.16
+   }
+  },
+  "7": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1344,
+    "width": 704
+   }
+  },
+  "8": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 6.5,
+    "denoise": 1,
+    "latent_image": [
+     "7",
+     0
+    ],
+    "model": [
+     "11",
+     0
+    ],
+    "negative": [
+     "6",
+     1
+    ],
+    "positive": [
+     "6",
+     0
+    ],
+    "sampler_name": "euler_ancestral",
+    "scheduler": "normal",
+    "seed": 3230917364,
+    "steps": 28
+   }
+  },
+  "9": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "8",
+     0
+    ],
+    "vae": [
+     "1",
+     2
+    ]
+   }
+  }
+ },
+ "p11": {
+  "1": {
+   "class_type": "CheckpointLoaderSimple",
+   "inputs": {
+    "ckpt_name": "animagine.safetensors"
+   }
+  },
+  "10": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "INK",
+    "images": [
+     "9",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "LoraLoader",
+   "inputs": {
+    "clip": [
+     "1",
+     1
+    ],
+    "lora_name": "LineAniRedmondV2-Lineart-LineAniAF.safetensors",
+    "model": [
+     "1",
+     0
+    ],
+    "strength_clip": 0.55,
+    "strength_model": 0.55
+   }
+  },
+  "2": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "11",
+     1
+    ],
+    "text": "monochrome, manga, greyscale, black ink, high contrast, LineAniAF, test, masterpiece, best quality, very aesthetic"
+   }
+  },
+  "20": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "FILE.png"
+   }
+  },
+  "21": {
+   "class_type": "CLIPVisionLoader",
+   "inputs": {
+    "clip_name": "ViT-H.safetensors"
+   }
+  },
+  "22": {
+   "class_type": "IPAdapterModelLoader",
+   "inputs": {
+    "ipadapter_file": "ip-adapter-plus_sdxl_vit-h.safetensors"
+   }
+  },
+  "23": {
+   "class_type": "IPAdapterAdvanced",
+   "inputs": {
+    "clip_vision": [
+     "21",
+     0
+    ],
+    "combine_embeds": "concat",
+    "embeds_scaling": "V only",
+    "end_at": 0.85,
+    "image": [
+     "20",
+     0
+    ],
+    "ipadapter": [
+     "22",
+     0
+    ],
+    "model": [
+     "11",
+     0
+    ],
+    "start_at": 0,
+    "weight": 0.4,
+    "weight_type": "linear"
+   }
+  },
+  "3": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "11",
+     1
+    ],
+    "text": "color"
+   }
+  },
+  "4": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "FILE.png"
+   }
+  },
+  "5": {
+   "class_type": "ControlNetLoader",
+   "inputs": {
+    "control_net_name": "scribble.safetensors"
+   }
+  },
+  "6": {
+   "class_type": "ControlNetApplyAdvanced",
+   "inputs": {
+    "control_net": [
+     "5",
+     0
+    ],
+    "end_percent": 0.78,
+    "image": [
+     "4",
+     0
+    ],
+    "negative": [
+     "3",
+     0
+    ],
+    "positive": [
+     "2",
+     0
+    ],
+    "start_percent": 0,
+    "strength": 0.16
+   }
+  },
+  "7": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1344,
+    "width": 704
+   }
+  },
+  "8": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 6.5,
+    "denoise": 1,
+    "latent_image": [
+     "7",
+     0
+    ],
+    "model": [
+     "23",
+     0
+    ],
+    "negative": [
+     "6",
+     1
+    ],
+    "positive": [
+     "6",
+     0
+    ],
+    "sampler_name": "euler_ancestral",
+    "scheduler": "normal",
+    "seed": 3230917364,
+    "steps": 28
+   }
+  },
+  "9": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "8",
+     0
+    ],
+    "vae": [
+     "1",
+     2
+    ]
+   }
+  }
+ },
+ "repair": {
+  "1": {
+   "class_type": "CheckpointLoaderSimple",
+   "inputs": {
+    "ckpt_name": "animagine.safetensors"
+   }
+  },
+  "10": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "INK",
+    "images": [
+     "9",
+     0
+    ]
+   }
+  },
+  "11": {
+   "class_type": "LoraLoader",
+   "inputs": {
+    "clip": [
+     "1",
+     1
+    ],
+    "lora_name": "LineAniRedmondV2-Lineart-LineAniAF.safetensors",
+    "model": [
+     "1",
+     0
+    ],
+    "strength_clip": 0.25,
+    "strength_model": 0.25
+   }
+  },
+  "2": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "11",
+     1
+    ],
+    "text": "monochrome, manga, black ink, fix, LineAniAF, test"
+   }
+  },
+  "24": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "FILE.png"
+   }
+  },
+  "25": {
+   "class_type": "LoadImageMask",
+   "inputs": {
+    "channel": "red",
+    "image": "FILE.png"
+   }
+  },
+  "26": {
+   "class_type": "VAEEncode",
+   "inputs": {
+    "pixels": [
+     "24",
+     0
+    ],
+    "vae": [
+     "1",
+     2
+    ]
+   }
+  },
+  "27": {
+   "class_type": "SetLatentNoiseMask",
+   "inputs": {
+    "mask": [
+     "25",
+     0
+    ],
+    "samples": [
+     "26",
+     0
+    ]
+   }
+  },
+  "3": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "11",
+     1
+    ],
+    "text": "color"
+   }
+  },
+  "4": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "FILE.png"
+   }
+  },
+  "5": {
+   "class_type": "ControlNetLoader",
+   "inputs": {
+    "control_net_name": "scribble.safetensors"
+   }
+  },
+  "6": {
+   "class_type": "ControlNetApplyAdvanced",
+   "inputs": {
+    "control_net": [
+     "5",
+     0
+    ],
+    "end_percent": 0.78,
+    "image": [
+     "4",
+     0
+    ],
+    "negative": [
+     "3",
+     0
+    ],
+    "positive": [
+     "2",
+     0
+    ],
+    "start_percent": 0,
+    "strength": 0.0
+   }
+  },
+  "7": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "batch_size": 1,
+    "height": 1344,
+    "width": 704
+   }
+  },
+  "8": {
+   "class_type": "KSampler",
+   "inputs": {
+    "cfg": 6.5,
+    "denoise": 0.6,
+    "latent_image": [
+     "27",
+     0
+    ],
+    "model": [
+     "11",
+     0
+    ],
+    "negative": [
+     "3",
+     0
+    ],
+    "positive": [
+     "2",
+     0
+    ],
+    "sampler_name": "euler_ancestral",
+    "scheduler": "normal",
+    "seed": 3230917364,
+    "steps": 28
+   }
+  },
+  "9": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "8",
+     0
+    ],
+    "vae": [
+     "1",
+     2
+    ]
+   }
+  }
+ }
+}

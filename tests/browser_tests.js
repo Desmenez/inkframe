@@ -1,0 +1,195 @@
+// Browser side of T1-T5. run.py appends this to a disposable copy of index.html.
+;(async()=>{
+const only=location.hash.slice(1).split(','),tests=[],sent=[],realFetch=window.fetch.bind(window)
+window.fetch=(u,o)=>{if(o?.method==='POST')sent.push([u,o.body]);return realFetch(u,o)}
+const tell=(path,data)=>realFetch(path,{method:'POST',body:JSON.stringify(data)})
+const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+const until=async(f,ms,step=50)=>{let end=performance.now()+ms;for(;;){let v=await f();if(v)return v;if(performance.now()>end)return false;await sleep(step)}}
+class Fail extends Error{}
+const check=(ok,info)=>{if(!ok)throw new Fail(info)}
+const test=(id,fn)=>tests.push([id,fn])
+const last=path=>JSON.parse(sent.findLast(v=>v[0]===path)[1])
+const server=async()=>(await realFetch('/canvas')).json()
+C.setPointerCapture=()=>{}                       // synthetic pointers cannot be captured
+
+// ---------- synthetic art ----------
+function make(over,paint){
+ let l=layer('T')
+ for(let i=0;i<3;i++)for(let j=0;j<3;j++){
+  let c=canvas(),x=ctx(c),b=[T,T,0,0];x.translate(-i*T,-j*T);x.fillStyle='black';paint(x)
+  let a=x.getImageData(0,0,T,T).data
+  for(let k=0;k<T*T;k++)if(a[k*4+3]){let u=k%T,v=k/T|0;b=[Math.min(b[0],u),Math.min(b[1],v),Math.max(b[2],u+1),Math.max(b[3],v+1)]}
+  if(b[2])put(l.tiles,[i,j],c,b)}
+ return Object.assign(l,over)}
+const F=x=>{x.fillRect(300,300,60,700);x.fillRect(300,300,450,60);x.fillRect(300,600,260,60);x.fillRect(700,900,80,80)}
+const pose={plain:{x:50,y:400},'rotate 30':{x:500,y:300,r:30},'flip X':{x:1300,y:500,fx:-1},'rotate+flip+scale':{x:1100,y:900,r:-25,fx:-1,s:1.3},'flip Y small':{x:100,y:2200,fy:-1,s:.7}}
+const hard={x:1200,y:300,r:-25,s:1.1,fx:-1}
+async function reset(l){
+ await serial;candidate=null;restoring=false;before=false;paths=[];brushEdit=false;drawing=null;g=null;space=false;select57=false;mode=''
+ lockAI(false);$('maskPanel').hidden=true;if(libraryDialog.open)libraryDialog.close()
+ rev=(await server())?.revision||0
+ d={w:1600,h:3000,slice:1280,layers:[l],versions:[],revision:rev};n=0;undo=[];redo=[];finish();choose('G-Pen')
+ await save();check(!dirty,'setup save failed: '+$('status').textContent)}
+async function shot(ls){
+ let c=canvas(800,1500),a=[ctx(c),800,1500,.5,0,0,ls];await Promise.all(render(...a));render(...a)
+ let p=ctx(c).getImageData(0,0,800,1500).data,o={p,m:0,l:1e9,t:1e9,r:0,b:0},sx=0
+ for(let i=0;i<p.length/4;i++)if(p[i*4]<128){let x=i%800,y=i/800|0;o.m++;sx+=x;o.l=Math.min(o.l,x);o.t=Math.min(o.t,y);o.r=Math.max(o.r,x+1);o.b=Math.max(o.b,y+1)}
+ o.fx=(sx/o.m-o.l)/(o.r-o.l);for(let k of 'ltrb')o[k]*=2;return o}
+const differ=(a,b)=>{let c=0;for(let i=0;i<a.p.length;i+=4)if(Math.abs(a.p[i]-b.p[i])>127)c++;return c}
+const freeze=l=>JSON.stringify(l,(k,v)=>k==='visible'?undefined:v)
+function panel({pack='base',subject='free',dir='auto',kind='full',crop,prompt='test',seed=3230917364,action='',set={}}={}){
+ $('pack58').value=pack;$('subject57').value=subject;subject57();preset58()
+ $('dir58').value=dir;$('kind').value=kind;if(crop)$('crop57').value=crop;$('promptAI').value=prompt;$('seedAI').value=seed;$('action58').value=action;for(let k in set)$(k).value=set[k];plan57()}
+async function run(opts){if(opts)panel(opts);await generateAI();if(!candidate)throw Error('no candidate: '+$('notice').textContent);return candidate}
+async function repair(path,w=80){
+ $('repairStart').click();paths=[{w,p:path}];$('repairRun').click()
+ if(!await until(()=>candidate,8000))throw Error('repair: '+$('notice').textContent);return candidate}
+const mask=l=>{let c=canvas();ctx(c).fillRect(300,300,212,100);put(l.mask,'0,0',c,[300,300,512,400]);return l}
+
+// ---------- T1 geometry and layer separation ----------
+for(let [name,o] of Object.entries(pose))for(let crop of ['all','smart','manual'])test('T1.1 AI result position: '+name+' / '+crop,async()=>{
+ await reset(make(o,F));let a=await shot(d.layers)
+ if(crop==='manual')region57={x:250,y:250,r:800,b:1010,id:L().id}
+ let c=await run({crop}),k=differ(a,await shot([c]));check(a.m>5000,'test art missing');check(!k,k+' px differ')})
+test('T1.2 AI result position with a layer mask',async()=>{
+ await reset(mask(make(hard,F)));let a=await shot(d.layers),k=differ(a,await shot([await run({crop:'all'})]));check(!k,k+' px differ')})
+for(let copy of [false,true])test('T1.3 Lasso on rotated, flipped, masked layer: '+(copy?'copy':'cut'),async()=>{
+ await reset(mask(make(hard,F)));let a=await shot(d.layers);$('copyOnly').checked=copy
+ region54([{x:250,y:250},{x:600,y:250},{x:600,y:700},{x:250,y:700}],false);$('copyOnly').checked=false
+ check(d.layers.length===2,'no new layer');let k=differ(a,await shot(d.layers));check(!k,k+' px differ')
+ let rest=await shot([d.layers[0]]),part=await shot([d.layers[1]])
+ check(part.m>2000,'selection empty');check(copy?rest.m===a.m:rest.m<a.m-2000,'source ink '+a.m+' -> '+rest.m)})
+test('T1.4 AI repair position on rotated, flipped layer',async()=>{
+ await reset(make(hard,F));let a=await shot(d.layers),k=differ(a,await shot([await repair([{x:320,y:500},{x:340,y:620}])]));check(!k,k+' px differ')})
+test('T1.5 generate, cancel and accept never change the source layer',async()=>{
+ await reset(make(hard,F));let src=L(),was=freeze(src),px=await shot([src])
+ await run({crop:'all'});check(d.layers.length===1&&L()===src&&freeze(src)===was,'changed by preview')
+ $('cancelAI').click();check(!candidate&&d.layers.length===1&&freeze(L())===was&&L().visible,'changed by cancel')
+ await run();$('accept').click();await until(()=>!dirty,4000)
+ check(d.layers.length===2&&n===1,'result is not a new layer above');check(freeze(d.layers[0])===was,'changed by accept')
+ check(!differ(px,await shot([{...d.layers[0],visible:true}])),'source pixels changed')
+ $('undo').click();check(d.layers.length===1&&L().visible&&freeze(L())===was,'undo did not restore the source')})
+test('T1.6 AI sees the layer the way the screen shows it: flip X [A2]',async()=>{
+ await reset(make(pose['flip X'],F));let a=await shot(d.layers);await run({subject:'human',dir:'left',crop:'all'})
+ let im=new Image();im.src=last('/generate').image;await im.decode();let w=im.width,h=im.height,c=canvas(w,h);ctx(c).drawImage(im,0,0)
+ let p=ctx(c).getImageData(0,0,w,h).data,m=0,s=0,l=w,r=0;for(let i=0;i<w*h;i++)if(p[i*4]<128){let x=i%w;m++;s+=x;l=Math.min(l,x);r=Math.max(r,x+1)}
+ let f=(s/m-l)/(r-l);check(Math.abs(f-a.fx)<.05,'ink balance: screen '+a.fx.toFixed(2)+', sent to AI '+f.toFixed(2)+' (mirrored)')})
+
+// ---------- T2 saving ----------
+const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}
+const fire=(type,p,o={})=>C.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'mouse',button:0,buttons:1,...at(p),...o}))
+function stroke(){fire('pointerdown',{x:200,y:300});for(let i=1;i<9;i++)fire('pointermove',{x:200+i*15,y:300+i*8});fire('pointerup',{x:320,y:364});fire('lostpointercapture',{x:320,y:364})}
+test('T2.1 a stroke is saved by itself',async()=>{
+ await reset(layer('S'));let r=rev;stroke();check(Object.keys(L().tiles).length,'nothing drawn');check(await until(()=>!dirty&&rev>r,2500),'not saved in 2.5 s')
+ check(Object.keys((await server()).layers[0].tiles).length,'stroke not on the server')})
+test('T2.2 a stroke is saved after panning right away [S2]',async()=>{
+ await reset(layer('S'));let r=rev;stroke();space=true;fire('pointerdown',{x:400,y:400});check(g?.pan,'pan did not start')
+ for(let i=0;i<10;i++){fire('pointermove',{x:400,y:400-i*5});await sleep(100)}
+ fire('pointerup',{x:400,y:350});fire('lostpointercapture',{x:400,y:350});space=false
+ check(await until(()=>!dirty&&rev>r,2000),'still unsaved 2 s after the pan ended, status "'+$('status').textContent+'"')})
+test('T2.3 saving works after one lost reply [S1]',async()=>{
+ await reset(make({},F));await tell('/__fault',{canvas:'after'});edit(()=>L().name='first');await save();await sleep(300)
+ edit(()=>L().name='second');await save()
+ check(await until(async()=>(await server()).layers[0].name==='second',5000,200),'client revision '+rev+', server '+(await server()).revision+', every later save refused')})
+test('T2.4 a failed save is retried without a new edit [S2]',async()=>{
+ await reset(make({},F));await tell('/__fault',{canvas:'before'});edit(()=>L().name='retry me');await save()
+ check(await until(async()=>(await server()).layers[0].name==='retry me',10000,250),'not retried in 10 s')})
+test('T2.5 save and load give identical pixels',async()=>{
+ await reset(mask(make(hard,F)));let a=await shot(d.layers);await save();let doc=await server();images.clear()
+ let b=await shot(doc.layers),k=0;for(let i=0;i<a.p.length;i++)if(a.p[i]!==b.p[i])k++;check(a.m>5000&&!k,k+' values differ')})
+test('T2.9 another tab: this tab is refused and says so',async()=>{
+ await reset(make({},F));let other=await server();other.files={};other.layers[0].name='other tab';check((await tell('/canvas',other)).ok,'setup')
+ edit(()=>L().name='this tab');await save();check(dirty&&(await server()).layers[0].name==='other tab','other tab overwritten')
+ check(/ไม่ได้/.test($('status').textContent),'no warning shown')
+ await sleep(4000);check((await server()).layers[0].name==='other tab','other tab overwritten later')})
+test('T2.10 lost reply, then a failed save, then recovery [S1]',async()=>{
+ await reset(make({},F));await tell('/__fault',{canvas:'after'});edit(()=>L().name='one');await save();await tell('/__fault',{canvas:'before'});edit(()=>L().name='two');await save()
+ edit(()=>L().name='three');await save();check(await until(async()=>(await server()).layers[0].name==='three',5000,200),'stays refused')})
+test('T2.11 an old request that arrives late cannot overwrite newer work',async()=>{
+ await reset(make({},F));edit(()=>L().name='old');await save();let late=sent.findLast(v=>v[0]==='/canvas')[1];edit(()=>L().name='new');await save()
+ await realFetch('/canvas',{method:'POST',body:late});check((await server()).layers[0].name==='new','newer work overwritten')
+ edit(()=>L().name='newest');await save();check((await server()).layers[0].name==='newest','saving broken afterwards')})
+
+// ---------- T3 AI values ----------
+// every value differs from both presets, otherwise a value that is not restored would go unnoticed
+const tuned={mix58:.4,ink58:60,cfg58:8,steps58:20,weight58:.5,sk:.3,neg57:'my own negative'}
+const recipes={dark:{pack:'dark',subject:'human',dir:'front',kind:'full',prompt:'1boy, katana',seed:111,action:'running',set:tuned},base:{pack:'base',subject:'animal',dir:'left',kind:'line',prompt:'one crow',seed:222,set:tuned},p11:{pack:'base',subject:'human',dir:'right',kind:'full',prompt:'1boy',seed:333,set:{...tuned,power:.6}}}
+const scramble=k=>panel(k==='dark'?{pack:'base',subject:'animal',dir:'high',kind:'line',prompt:'zzz',seed:9,action:'zzz'}:{pack:'dark',subject:'human',dir:'back',kind:'character',prompt:'zzz',seed:9,action:'zzz'})
+async function openHistory(id){
+ openLib(false);await until(()=>!loadingLib,5000);$('scope').value='history';$('scope').onchange();await until(()=>!loadingLib,5000)
+ let a=legacy.find(v=>v.id===id);if(!a)throw Error('history record not listed');details(a)}
+async function useValues(){$('recipe').click();if(!await until(()=>!loadingLib,5000))throw Error('recipe did not finish')}
+async function openAsset(id){openLib(false);await until(()=>!loadingLib,5000);let a=id?records.find(v=>v.id===id):records[0];details(a);return a}
+async function same(want){
+ await run();let got=last('/generate'),bad=[...new Set([...Object.keys(want),...Object.keys(got)])].filter(k=>JSON.stringify(want[k])!==JSON.stringify(got[k]))
+ $('cancelAI').click();check(!bad.length,'changed: '+bad.map(k=>k==='image'?'image':k+' '+JSON.stringify(want[k])?.slice(0,40)+' -> '+JSON.stringify(got[k])?.slice(0,40)).join('; '))}
+for(let k of ['dark','base','p11']){
+test('T3.1 values from an asset: '+k,async()=>{
+ await reset(make({},F));await run(recipes[k]);let want=last('/generate');$('cancelAI').click();scramble(k);await openAsset();await useValues();await same(want)})
+test('T3.2 values from AI history: '+k+' [L1]',async()=>{
+ await reset(make({},F));let id=(await run(recipes[k])).historyId,want=last('/generate');$('cancelAI').click();scramble(k);await openHistory(id);await useValues();await same(want)})}
+test('T3.3 history picture stored as an asset keeps its values [L1]',async()=>{
+ await reset(make({},F));let id=(await run(recipes.dark)).historyId,want=last('/generate');$('cancelAI').click();await openHistory(id)
+ $('updateAsset').click();await until(()=>!loadingLib,5000);libraryDialog.close();scramble('dark');await openAsset();await useValues();await same(want)})
+test('T3.4 values from a repaired picture rebuild the original [L2]',async()=>{
+ await reset(make({},F));await run(recipes.dark);let want=last('/generate'),src=L();$('accept').click();await until(()=>!dirty,4000)
+ $('editSeed').value=777;await repair([{x:320,y:500},{x:340,y:560}]);$('cancelAI').click();$('exitMask').click();scramble('dark')
+ let a=await openAsset();check(a.kind==='repair'||a.instruction,'repair was not stored');await useValues()
+ n=d.layers.findIndex(l=>l.id===src.id);L().visible=true;await same(want)})
+test('T3.5 repair does not take its Negative from the open Subject [A3]',async()=>{
+ await reset(make({},F));await run(recipes.dark);$('accept').click();await until(()=>!dirty,4000);panel({subject:'animal'})
+ await repair([{x:320,y:500},{x:340,y:560}]);let neg=last('/detail').negative;$('cancelAI').click();$('exitMask').click()
+ check(!/\b(human|person|people|man|1boy)\b/.test(neg),'repairing a human layer sends: '+neg.match(/human.{0,40}/)?.[0])})
+test('T3.6 generating does not need one particular history file [L3]',async()=>{
+ await reset(make({},F));panel();await tell('/__preset',{hide:'record'})
+ try{await generateAI();check(candidate,'message shown: '+$('notice').textContent)}finally{await tell('/__preset',{hide:''})}})
+test('T3.8 values from a V0.5.8 history record [L1]',async()=>{
+ for(let k of ['dark','base','p11']){await reset(make({},F));let id=(await run(recipes[k])).historyId,want=last('/generate');delete want.recipe;$('cancelAI').click();await tell('/__old',{id})
+ scramble(k);await openHistory(id);await useValues();await run();let got=last('/generate');delete got.recipe;$('cancelAI').click()
+ let bad=Object.keys(want).filter(q=>JSON.stringify(want[q])!==JSON.stringify(got[q]));check(!bad.length,k+' changed: '+bad)}})
+test('T3.9 P11 still works after its history record is gone [L3]',async()=>{
+ await reset(make({},F));panel();await run();$('cancelAI').click();await tell('/__preset',{hide:'record'})
+ try{panel({subject:'human'});await generateAI();check(candidate&&last('/generate').style.length>50,'message shown: '+$('notice').textContent)}finally{await tell('/__preset',{hide:''})}})
+test('T3.10 no preset anywhere: works without P11, clear message with P11 [L3]',async()=>{
+ await reset(make({},F));await tell('/__preset',{hide:'all'})
+ try{panel({subject:'human'});await generateAI();check(!candidate&&/P11/.test($('notice').textContent),'with P11: '+$('notice').textContent)
+ panel();await generateAI();check(candidate,'without P11: '+$('notice').textContent)}finally{await tell('/__preset',{hide:''})}})
+test('T3.7 P11 has an effect when switched on after a Dark Ink B asset [L4]',async()=>{
+ await reset(make({},F));await run(recipes.dark);$('cancelAI').click();panel();await openAsset();await useValues()
+ $('ref57').click();check($('ref57').checked,'setup');check(plan57().stylePower>0,'reference weight stays 0')})
+
+// ---------- T4 thin lines ----------
+const swords={'300x8':x=>x.fillRect(560,700,300,8),'450x14':x=>x.fillRect(560,700,450,14),'450x30':x=>x.fillRect(560,700,450,30),'upright 10x260':x=>x.fillRect(420,240,10,260)}
+const lost=new Set(['300x8','450x14','upright 10x260'])
+for(let [name,blade] of Object.entries(swords))for(let subject of ['animal','object'])test('T4.1 Smart Crop keeps the blade: '+name+' / '+subject+(lost.has(name)?' [A1]':''),async()=>{
+ await reset(make({},x=>{x.fillRect(300,500,260,500);blade(x)}));let a=await shot(d.layers);panel({subject});check($('crop57').value==='smart','Smart Crop is no longer the default')
+ let b=await shot([await run()]);check(Math.abs(a.r-b.r)<=4&&Math.abs(a.t-b.t)<=4,'right edge '+a.r+' -> '+b.r+', top '+a.t+' -> '+b.t)})
+test('T4.2 Smart Crop still drops a stray dot',async()=>{
+ await reset(make({},x=>{x.fillRect(300,500,260,500);x.fillRect(1300,300,10,10)}));let a=await shot(d.layers),b=await shot([await run({subject:'animal'})])
+ check(a.r>1300&&b.r<600,'right edge '+a.r+' -> '+b.r)})
+
+const body=x=>x.fillRect(300,500,260,500)
+for(let [name,extra,keep] of [['blade 40 px away from the hand',x=>x.fillRect(600,700,300,8),true],['long blade far from the body',x=>x.fillRect(700,700,300,8),true],['many small feathers near the body',x=>{for(let i=0;i<6;i++)x.fillRect(585+i*45,600,20,5)},true],['stray scribble 84x21 far away',x=>x.fillRect(1300,560,84,3),false]])
+test('T4.3 Smart Crop: '+name+' is '+(keep?'kept [A1]':'dropped'),async()=>{
+ await reset(make({},x=>{body(x);extra(x)}));let a=await shot(d.layers),b=await shot([await run({subject:'animal'})])
+ check(keep?Math.abs(a.r-b.r)<=4:b.r<600,'right edge '+a.r+' -> '+b.r)})
+
+// ---------- T5 loading errors ----------
+test('T5.7 a tile that failed once is loaded again later',async()=>{
+ await reset(make({},F));let id=(await server()).layers[0].tiles['0,0'].id,decode=HTMLImageElement.prototype.decode
+ images.delete(id);HTMLImageElement.prototype.decode=()=>Promise.reject(new Error('offline'))
+ try{await fetchTile(id).catch(()=>{})}finally{HTMLImageElement.prototype.decode=decode}
+ let ok=await Promise.race([fetchTile(id).then(()=>true,()=>false),sleep(3000)]);pending.delete(id);check(ok,'the failed request is kept, no new attempt')})
+
+// ---------- run ----------
+try{
+ if(!await until(()=>d&&ready56,15000))throw Error('page did not start: '+$('status').textContent)
+ for(let [id,fn] of tests){if(!only.some(p=>id.startsWith(p)))continue
+  let r={id,status:'PASS',info:''},limit
+  try{await Promise.race([fn(),new Promise((_,no)=>limit=setTimeout(()=>no(Error('test timed out')),30000))])}
+  catch(e){r.status=e instanceof Fail?'FAIL':'ERROR';r.info=String(e instanceof Fail?e.message:e.stack||e).slice(0,500)}
+  clearTimeout(limit);await tell('/__result',r)}
+}catch(e){await tell('/__result',{id:'T0 page start',status:'ERROR',info:String(e.stack||e)})}
+window.onbeforeunload=null
+await tell('/__result',{done:true})
+})()

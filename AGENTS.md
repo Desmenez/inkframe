@@ -1,14 +1,19 @@
-# 0.5.9 migration
-Code only here. All mutable data lives in ../Workspace. Previous paths and sibling tools below are historical.
-
 # INKFRAME: จุดเริ่มต้นของทุก agent (Claude, Codex, OpenBot)
 
-โฟลเดอร์นี้คือ **source of truth เดียว** ของโปรแกรม รุ่นปัจจุบัน 0.5.9
-`E:\INKFRAME-Studio\Dev`
-อย่าย้ายหรือเปลี่ยนชื่อโฟลเดอร์ เพราะ `INKFRAME.exe` อ้าง path นี้ตรง ๆ คุยกับผู้ใช้เป็นภาษาไทย
+`E:\INKFRAME-Studio\Dev` คือ **source of truth เดียว** ของโค้ด รุ่นปัจจุบัน 0.5.9
+โฟลเดอร์ INKFRAME รุ่นอื่นนอกจากนี้เป็นของเก่า อย่าแก้ คุยกับผู้ใช้เป็นภาษาไทย
 
 ## เป้าหมาย
 โปรแกรมวาดมังงะขาวดำสำหรับ WEBTOON แนวตั้ง วาดด้วยปากกาและเจน AI บน Canvas เดียวกัน ผู้วาดคุมองค์ประกอบ เลเยอร์ และการยืนยันผลลัพธ์
+
+## โครง
+| ที่อยู่ | คืออะไร |
+|---|---|
+| `E:\INKFRAME-Studio\Dev` | โค้ดทั้งหมด อยู่ใน Git |
+| `E:\INKFRAME-Studio\Workspace` | งานวาด ประวัติ และคลังภาพของผู้ใช้ ไม่อยู่ใน Git |
+| `E:\INKFRAME` | Python, ComfyUI และโมเดล |
+
+อย่าย้ายหรือเปลี่ยนชื่อสามโฟลเดอร์นี้ โค้ดอ้างที่อยู่ตรง ๆ
 
 ## แก้ที่ไหน
 | ไฟล์ | หน้าที่ |
@@ -16,35 +21,38 @@ Code only here. All mutable data lives in ../Workspace. Previous paths and sibli
 | `src/index.base.html` | โปรแกรมหลัก (vanilla JS, Canvas 2D, tile 512 px) |
 | `src/ui06.css`, `src/ui06.js` | หน้าตา |
 | `ink058.py` | เซิร์ฟเวอร์ 127.0.0.1:18784, บันทึกงาน, ส่งงานให้ ComfyUI 18214 |
-| `Launcher.cs` | ตัวเปิด EXE |
+| `v058/ai.html` | หน้า AI Studio เดิม |
+| `Launcher.cs` | ตัวเปิด EXE วิธีสร้างอยู่ใน `README.md` |
+| `tests/` | ชุดทดสอบ อ่าน `tests/README.md` |
 | `v058/index.html` | **ไฟล์ที่ถูกสร้าง ห้ามแก้ตรง** สร้างด้วย `src/build.py` |
 
-## ห้ามแก้หรือลบ
-- งานของผู้ใช้: `v058/project`, `history058`, `library`, `episode058.json` และ `../old-work-backup`
-- ใน `E:\INKFRAME`: `.venv`, `INKFRAMEpython`, `ComfyUI`, `v045`
-- `../INKFRAME058` เป็นตัวสำรองและฐานของชุดทดสอบ
-- ห้ามส่งภาพหรือข้อมูลส่วนตัวออกภายนอก
+## ห้าม
+- แก้หรือลบอะไรใน `Workspace` และ `E:\INKFRAME`
+- ใส่งานวาด ประวัติ คลังภาพ โมเดล รหัสผ่าน หรือข้อมูลส่วนตัวใน Git **repo นี้เป็น Public ใครก็อ่านได้**
+- push นอกจากผู้ใช้สั่งในรอบนั้น และห้าม force push
+- เปลี่ยน engine ทั้งระบบ
 
 ## วิธีทำงานร่วมกัน
-1. ให้มีผู้แก้ทีละคน ก่อนเริ่มให้อ่าน "งานตอนนี้" ด้านล่าง ถ้ามีชื่อคนอื่นอยู่ ให้ถามผู้ใช้ก่อน
+1. ให้มีผู้แก้ทีละคน รัน `git status` และอ่าน "งานตอนนี้" ด้านล่าง ถ้ามีงานค้างหรือมีชื่อคนอื่นอยู่ ให้ถามผู้ใช้ก่อน
 2. ใส่ชื่อและไฟล์ที่จะแก้ แล้วทำทีละเรื่อง
-3. ปิด INKFRAME ก่อนสร้างและทดสอบ
+3. ปิด INKFRAME แล้วสร้างและทดสอบ
    ```powershell
-   $py = 'E:\INKFRAME\.venv\Scripts\python.exe'
-   $app = 'E:\INKFRAME-Studio\Dev'
-   & $py -B "$app\src\build.py"
-   & $py -B "$app\..\claude-tests-058\run.py" --source $app
+   E:\INKFRAME\.venv\Scripts\python.exe -B E:\INKFRAME-Studio\Dev\src\build.py
+   E:\INKFRAME\.venv\Scripts\python.exe -B E:\INKFRAME-Studio\Dev\tests\run.py
    ```
-   ต้องได้ `NEW PROBLEMS 0` ชุดทดสอบใช้สำเนาชั่วคราวและ GPU จำลอง
-4. บอกตามจริงว่าอะไรทดสอบแล้วและอะไรยัง แล้วลบชื่อออกและเพิ่มบันทึกหนึ่งบรรทัด
+   ต้องได้ `NEW PROBLEMS 0` ชุดทดสอบใช้สำเนาชั่วคราวและ GPU จำลอง ไม่แตะ `Workspace`
+4. ลบชื่อออก เพิ่มบันทึกหนึ่งบรรทัด แล้ว commit หนึ่งเรื่องต่อหนึ่งครั้ง
+5. บอกผู้ใช้ตามจริงว่าอะไรทดสอบแล้วและอะไรยัง
 
 ## งานตอนนี้
 - ผู้แก้: ว่าง
 
 ## ยังไม่เสร็จ
 - ยังไม่ได้ลองกับของจริงใน 0.5.9: ปากกา, เจนภาพ, ตัดพื้นหลัง
-- บั๊กที่รู้แล้ว: A2, A3, L2, L4, S3, P1, ประวัติเสีย 1 ไฟล์ทำให้รายการหาย, tile ที่โหลดพลาดไม่ลองใหม่ (รายละเอียดใน `../claude-review-058/REPORT.md`)
-- V0.6 หุ่น 3D + กล้อง + อาวุธ: ร่างอยู่ใน `../claude-review-058/V06-INTERFACE.md` อย่าเริ่มเปลี่ยน engine ทั้งระบบ
+- บั๊กที่รู้แล้ว: `docs/KNOWN-BUGS.md`
+- V0.6 หุ่น 3D + กล้อง + อาวุธ: ร่างใน `docs/V06-INTERFACE.md`
 
 ## บันทึก
-- 2026-12-26 Claude: รวม 0.5.8 + แก้ 5 เรื่อง + UI ใหม่ เป็น 0.5.9 เทสต์ 57 จาก 67, ปัญหาใหม่ 0
+- 2026-12-26 Claude: รวม 0.5.8 + แก้ 5 เรื่อง + UI ใหม่ เป็น 0.5.9
+- 2026-12-26: แยกโค้ดไป `Dev` และข้อมูลไป `Workspace`
+- 2026-12-26 Claude: ย้ายชุดทดสอบเข้า `tests/` ให้รองรับ `Workspace` และปรับเอกสาร ผ่าน 58 จาก 68, ปัญหาใหม่ 0
