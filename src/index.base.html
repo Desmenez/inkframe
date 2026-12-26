@@ -272,8 +272,12 @@ if(e.type==='pointerdown'||e.type==='pointermove'){drawing.p.push(local(L(),poin
 for(let event of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])C.addEventListener(event,maskEvent,true)
 on('repairRun',async()=>{
 if(!brushEdit||drawing||!paths.length)return showAI('ระบาย Mask ก่อน')
-let src=L(),left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
-for(let line of paths)for(let p of line.p){left=Math.min(left,p.x-line.w/2);top=Math.min(top,p.y-line.w/2);right=Math.max(right,p.x+line.w/2);bottom=Math.max(bottom,p.y+line.w/2)}
+let src=L(),lines=paths,left,top,right,bottom
+const reach=()=>{left=top=Infinity;right=bottom=-Infinity;for(let line of lines)for(let p of line.p){left=Math.min(left,p.x-line.w/2);top=Math.min(top,p.y-line.w/2);right=Math.max(right,p.x+line.w/2);bottom=Math.max(bottom,p.y+line.w/2)}}
+// A turned or flipped layer: the AI gets the picture as the screen shows it, in the pixel size of the layer. Any other layer is sent as it is.
+let turn=src.r%360||src.fx<0||src.fy<0?new DOMMatrix().rotate(src.r).scale(src.fx,src.fy):null
+if(turn)lines=paths.map(line=>({w:line.w,p:line.p.map(p=>turn.transformPoint({x:p.x,y:p.y}))}))
+reach()
 let margin=Math.ceil(Math.max(80,(right-left)/3,(bottom-top)/3)),u=Math.floor(left)-margin,v=Math.floor(top)-margin,w=Math.ceil(right)+margin-u,h=Math.ceil(bottom)+margin-v
 if(w*h>16000000||Math.max(w,h)>8192)return showAI('เลือกบริเวณให้เล็กลง')
 let seed=+$('editSeed').value,instruction=$('fixPrompt').value.trim()
@@ -281,14 +285,21 @@ if(!instruction||!Number.isSafeInteger(seed)||seed<0||seed>4294967295)return sho
 brushEdit=false;$('maskPanel').hidden=true;showAI('AI กำลังซ่อมเฉพาะจุด…')
 try{
 await save();if(dirty)throw Error()
-let mask=canvas(w,h),x=ctx(mask);x.fillStyle='black';x.fillRect(0,0,w,h);x.translate(-u,-v);for(let line of paths)traceMask(x,line,'white')
+let mask=canvas(w,h),x=ctx(mask);x.fillStyle='black';x.fillRect(0,0,w,h);x.translate(-u,-v);for(let line of lines)traceMask(x,line,'white')
 let source=canvas(w,h),c=ctx(source);c.fillStyle='white';c.fillRect(0,0,w,h)
 let tiles=[]
-for(let i=Math.floor(u/T);i<Math.ceil((u+w)/T);i++)for(let j=Math.floor(v/T);j<Math.ceil((v+h)/T);j++){
+if(turn){let seen=canvas(w,h),a=[ctx(seen),w,h,1,-u,-v,[{...src,x:0,y:0,s:1,visible:true,alpha:100,blend:'source-over'}],false,true];await Promise.all(render(...a));render(...a);c.drawImage(seen,0,0)}
+else for(let i=Math.floor(u/T);i<Math.ceil((u+w)/T);i++)for(let j=Math.floor(v/T);j<Math.ceil((v+h)/T);j++){
 let k=i+','+j;tiles.push([k,i*T-u,j*T-v]);if(src.tiles[k]){await fetchTile(src.tiles[k].id);if(src.mask[k])await fetchTile(src.mask[k].id);c.drawImage(composite(src,k),i*T-u,j*T-v)}}
 let preset=await presetAI(),image=source.toDataURL(),denoise=+$('editNoise').value
 let opts={model:preset.model,lora:preset.lora,...styleParams(),style:$('ref57').checked?preset.style:'',stylePower:plan57().stylePower,pose:0,ref:'',weight:0,seed,strength:0,image,source:image,mask:mask.toDataURL(),prompt:'LineAniAF, black and white manga linework',negative:negative58(src),instruction,denoise}
 let im=new Image();im.src=await (await post('/detail',opts)).text();await im.decode()
+if(turn){ // back into the layer's own coordinates, and nothing outside the painted strokes
+lines=paths;reach();let a=Math.floor(left)-1,b=Math.floor(top)-1;w=Math.ceil(right)+1-a;h=Math.ceil(bottom)+1-b
+let flat=canvas(w,h),y=ctx(flat),only=canvas(w,h),o=ctx(only),m=turn.inverse();y.translate(-a,-b);y.transform(m.a,m.b,m.c,m.d,m.e,m.f);y.drawImage(im,u,v)
+o.translate(-a,-b);for(let line of paths)traceMask(o,line,'black')
+y.setTransform(1,0,0,1,0,0);y.globalCompositeOperation='destination-in';y.drawImage(only,0,0);im=flat;u=a;v=b
+for(let i=Math.floor(u/T);i<Math.ceil((u+w)/T);i++)for(let j=Math.floor(v/T);j<Math.ceil((v+h)/T);j++){let k=i+','+j;tiles.push([k,i*T-u,j*T-v]);if(src.tiles[k])await fetchTile(src.tiles[k].id)}}
 let out={...structuredClone(src),id:uid(),name:src.name+' · Fix',sourceId:src.id,locked:false,instruction,repairSeed:seed,denoise} // seed, kind and prompt stay those of the generated picture
 let count=0
 for(let [k,a,b] of tiles){

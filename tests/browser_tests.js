@@ -240,6 +240,35 @@ test('T1.28 drawing never reads pixels, erasing only once at the end of the stro
   fire('pointerdown',{x:300,y:200});for(let i=0;i<30;i++){fire('pointermove',{x:300+i*6,y:200+i*4});penRender()}check(count===0,t+': '+count+' reads during the stroke')
   let tiles=g.tiles.size;fire('pointerup',{x:480,y:320});fire('lostpointercapture',{x:480,y:320});check(count===(t==='Eraser'?tiles:0),t+': '+count+' reads at the end for '+tiles+' tiles')}}finally{proto.getImageData=real;choose('G-Pen')}})
 
+// repairing: what the AI got is put back onto the page with the help of the mask that was sent; both must match the screen
+const strokes=[{x:320,y:480},{x:350,y:620},{x:480,y:630}],turns={'flip X':pose['flip X'],'flip Y':flips['flip Y'],'rotate 30':pose['rotate 30'],'rotate 180':flips['rotate 180'],'rotate+flip+scale':pose['rotate+flip+scale'],'flip Y small':pose['flip Y small'],plain:pose.plain}
+const inkBounds=(p,W,H,hit)=>{let b=[1e9,1e9,-1,-1];for(let i=0;i<W*H;i++)if(hit(p[i*4])){let x=i%W,y=i/W|0;b=[Math.min(b[0],x),Math.min(b[1],y),Math.max(b[2],x+1),Math.max(b[3],y+1)]}return b}
+const pixels=im=>{let c=canvas(im.width,im.height),x=ctx(c);x.drawImage(im,0,0);return x.getImageData(0,0,im.width,im.height).data}
+const painted=(o,w,extra)=>make({...o},x=>{extra?.(x);traceMask(x,{w,p:strokes},'black')})
+for(let [name,o] of Object.entries(turns))test('T1.29 repair: the AI sees the layer and the strokes as on the screen: '+name+' [A5]',async()=>{
+ await reset(mask(make({...o,alpha:60},F)));let src=L(),was=freeze(src),full={...src,alpha:100},a=await shot([full]),strokePage=await shot([painted(o,80)]);let c=await repair(strokes),q=last('/detail');check(q.image===q.source,'two different pictures')
+ let im=await pic(q.source),m=await pic(q.mask),b=inkBounds(pixels(m),m.width,m.height,v=>v>127),pts=strokes.map(p=>world(src,p.x,p.y)),x0=Math.min(...pts.map(p=>p.x))-40*src.s,y0=Math.min(...pts.map(p=>p.y))-40*src.s
+ let put=(im,bg)=>{let k=canvas(800,1500),x=ctx(k);x.fillStyle=bg;x.fillRect(0,0,800,1500);x.scale(.5,.5);x.translate(x0,y0);x.scale(src.s,src.s);x.drawImage(im,-b[0],-b[1]);return {p:x.getImageData(0,0,800,1500).data}}
+ let area=[x0-b[0]*src.s,y0-b[1]*src.s,x0+(im.width-b[0])*src.s,y0+(im.height-b[1])*src.s].map(v=>v/2),clip=v=>{let p=v.p.slice(),m=0;for(let y=0;y<1500;y++)for(let x=0;x<800;x++)if(x<area[0]+3||y<area[1]+3||x>area[2]-3||y>area[3]-3)p.fill(255,(y*800+x)*4,(y*800+x)*4+4);else if(p[(y*800+x)*4]<128)m++;return {p,m}}
+ let seen=clip(put(im,'white')),want=clip(a),k=near(want,seen)+near(seen,want);check(want.m>2500,'setup: only '+want.m+' px of ink in the picture');check(!k,'sent picture: '+k+' px differ from the screen')
+ let s=put(m,'black');for(let i=0;i<s.p.length;i++)if(i%4<3)s.p[i]=255-s.p[i];s=clip(s);want=clip(strokePage);k=near(want,s)+near(s,want);check(!k,'sent strokes: '+k+' px differ from the screen')
+ k=near(a,await shot([{...c,alpha:100}]));check(!k,'result: '+k+' px differ');check([c.x,c.y,c.s,c.r,c.fx,c.fy].join()===[src.x,src.y,src.s,src.r,src.fx,src.fy].join(),'the result does not lie like the layer')
+ $('accept').click();await until(()=>!dirty,4000);check(freeze(d.layers[0])===was,'the source changed')})
+// an AI that fills the whole selection with black
+const blackAI=async f=>{let keep=window.fetch;window.fetch=async(u,o)=>{if(u!=='/detail')return keep(u,o);let m=await pic(JSON.parse(o.body).mask),p=pixels(m),c=canvas(m.width,m.height),x=ctx(c),im=x.createImageData(m.width,m.height);for(let i=0;i<p.length;i+=4)im.data[i+3]=p[i];x.putImageData(im,0,0);return new Response(c.toDataURL())};try{return await f()}finally{window.fetch=keep}}
+for(let [name,o] of Object.entries(turns))test('T1.30 repair: the result lies on the strokes, nothing else changes: '+name+' [A5]',async()=>{
+ let keep=$('keepAlpha').checked;try{for(let only of [false,true]){
+  await reset(make(o,F));$('keepAlpha').checked=only;let src=L(),c=await blackAI(()=>repair(strokes)),want=await shot([only?src:painted(o,80,F)]),got=await shot([c]),k=near(want,got)+near(got,want);check(!k,(only?'transparent kept: ':'')+k+' px differ from the strokes on the screen')
+  let far=canvas(3*T,3*T),x=ctx(far);traceMask(x,{w:80,p:strokes},'black');let zone=x.getImageData(0,0,3*T,3*T).data,bad=0
+  for(let k of new Set([...Object.keys(src.tiles),...Object.keys(c.tiles)])){let [i,j]=k.split(',').map(Number),[a,b]=[src,c].map(l=>l.tiles[k]?pixels(images.get(l.tiles[k].id)):new Uint8ClampedArray(T*T*4))
+   for(let q=0;q<T*T;q++)if(!zone[((j*T+(q/T|0))*3*T+i*T+q%T)*4+3])for(let v=0;v<4;v++)if(a[q*4+v]!==b[q*4+v])bad++}
+  check(!bad,bad+' values outside the strokes changed');$('cancelAI').click();$('exitMask').click()}}finally{$('keepAlpha').checked=keep}})
+test('T1.31 repair: a layer that is only moved or scaled sends the very same pictures as before [A5]',async()=>{
+ for(let o of [{},{x:-33.4,y:17.7},{x:20,y:100,s:1.4},{x:50,y:60,r:360}]){await reset(mask(make(o,F)));let l=L();await repair(strokes)
+  let u=280-80,v=440-80,w=520+80-u,h=670+80-v,a=canvas(w,h),x=ctx(a),b=canvas(w,h),y=ctx(b);x.fillStyle='white';x.fillRect(0,0,w,h);for(let k of ['0,0','0,1','1,0','1,1']){let [i,j]=k.split(',');if(l.tiles[k])x.drawImage(composite(l,k),i*T-u,j*T-v)}
+  y.fillStyle='black';y.fillRect(0,0,w,h);y.translate(-u,-v);traceMask(y,{w:80,p:strokes},'white');let q=last('/detail'),at=JSON.stringify(o)
+  check(q.source===a.toDataURL()&&q.image===q.source,'the picture changed at '+at);check(q.mask===b.toDataURL(),'the strokes changed at '+at);$('cancelAI').click();$('exitMask').click()}})
+
 // ---------- T2 saving ----------
 const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}
 const fire=(type,p,o={})=>C.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'mouse',button:0,buttons:1,...at(p),...o}))
