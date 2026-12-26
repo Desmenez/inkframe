@@ -177,6 +177,19 @@ test('T1.20 cutting the background and a chosen region on a layer enlarged over 
 test('T1.21 up to the limit nothing changes: one stored px is one page px [G1]',async()=>{
  for(let o of [{s:5.7},{s:3.9,r:45,fx:-1}]){let src=await enlarge(o),f=inkBox(src),c=await run({crop:'all'}),b=bounds(c);check(c.s===1&&[b.x,b.y,b.r,b.b].join()===[f.x,f.y,f.r,f.b].join(),'scale '+c.s+' box '+[b.x,b.y,b.r,b.b]+' page '+[f.x,f.y,f.r,f.b]);$('cancelAI').click()}})
 
+// ---------- small bugs before 0.5.10 ----------
+// layers are named A, B, C from the bottom; the list shows the top one first
+const dropOn=(row,dt)=>{let e=new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt});$('list').children[row].dispatchEvent(e);return e}
+test('T1.22 things dropped on the layer list move no layer, dragging a layer still does [D1]',async()=>{
+ await reset({...layer('A')});edit(()=>d.layers.push(layer('B'),layer('C')));await save();let was=JSON.stringify(d),steps=undo.length
+ let file=new DataTransfer();file.items.add(new File(['x'],'x.png',{type:'image/png'}));let foreign={'a file':file}
+ for(let t of ['','hello','1','2']){let dt=new DataTransfer();if(t)dt.setData('text/plain',t);foreign['text "'+t+'"']=dt}
+ for(let [name,dt] of Object.entries(foreign))for(let row of [0,1,2]){let e=dropOn(row,dt);check(JSON.stringify(d)===was&&undo.length===steps&&!dirty,name+' on row '+row+': '+d.layers.map(l=>l.name));check(e.defaultPrevented,'the browser would open '+name)}
+ let drag=(from,to)=>{let dt=new DataTransfer();$('list').children[from].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));dropOn(to,dt)}
+ drag(1,1);check(undo.length===steps&&!dirty,'dropped on itself: counted as a change')
+ drag(2,0);check(d.layers.map(l=>l.name).join('')==='BCA'&&L().name==='A','from bottom to top: '+d.layers.map(l=>l.name));drag(0,1);check(d.layers.map(l=>l.name).join('')==='BAC','one down: '+d.layers.map(l=>l.name))
+ $('undo').click();$('undo').click();check(d.layers.map(l=>l.name).join('')==='ABC','undo')})
+
 // ---------- T2 saving ----------
 const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}
 const fire=(type,p,o={})=>C.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'mouse',button:0,buttons:1,...at(p),...o}))

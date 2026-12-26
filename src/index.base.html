@@ -510,7 +510,7 @@ function refresh(){versionList(); $('sourceAI').textContent='SOURCE  /  '+L().na
 let l=L();$('list').replaceChildren();d.layers.forEach((item,j)=>{let row=document.createElement('div'),v=document.createElement('button'),label=document.createElement('span'),img=new Image()
 row.className=j===n?'active':'';v.textContent=item.visible?'◉':'○';label.textContent=(item.locked?'🔒 ':'')+(item.group?'['+item.group+'] ':'')+item.name;label.title=label.textContent
 let t=Object.values(item.tiles)[0];if(t){let c=images.get(t.id);if(c){let thumb=canvas(54,54);ctx(thumb).drawImage(c,0,0,54,54);img.src=thumb.toDataURL()}else img.src='/tile/'+t.id}
-row.append(v,img,label);$('list').prepend(row);row.draggable=true;row.ondragstart=e=>e.dataTransfer.setData('text/plain',j);row.ondragover=e=>e.preventDefault();row.ondrop=e=>{e.preventDefault();move(+e.dataTransfer.getData('text/plain'),j)}
+row.append(v,img,label);$('list').prepend(row);row.draggable=true;row.ondragstart=e=>e.dataTransfer.setData('text/x-inkframe-layer',item.id);row.ondragover=e=>e.preventDefault();row.ondrop=e=>{e.preventDefault();let id=e.dataTransfer.getData('text/x-inkframe-layer'),i=d.layers.findIndex(l=>l.id===id);if(i>=0&&i!==j)move(i,j)}
 row.onclick=()=>{if(j!==n){n=j;mode='';refresh()}};row.ondblclick=()=>$('rename').click()
 v.onclick=e=>{e.stopPropagation();edit(()=>{let val=!item.visible;for(let a of d.layers)if(a===item||e.shiftKey&&item.group&&a.group===item.group)a.visible=val})}})
 $('alpha').value=l.alpha;$('opacity').textContent='Opacity '+l.alpha+'%';$('blend').value=l.blend;$('scale').value=+(l.s*100).toFixed(2);$('angle').value=l.r;$('lock').textContent=l.locked?'ปลดล็อก':'ล็อก';$('del').disabled=l.locked||d.layers.length===1
