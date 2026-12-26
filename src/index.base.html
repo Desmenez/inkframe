@@ -143,6 +143,7 @@ body>header button:hover{background:#3b4049}body>header #lib{background:#363c36;
 <button id=apply56 class=on>ใช้บรัชนี้</button><button id=rename56>บันทึกชื่อ / หมวด</button><button id=duplicate56>ทำสำเนา</button>
 <button id=replace56>แทนที่ด้วยค่าที่กำลังใช้</button><button id=single56>ส่งออกหนึ่งหัว</button><button id=trash56>ถังขยะ</button>
 </div></div><footer id=note56></footer></dialog>
+<dialog id=recovery style="width:min(480px,92vw)"><b id=recoveryTitle></b><p id=recoveryText style="line-height:1.7"></p><button id=recoveryOk class=on>รับทราบ</button></dialog>
 
 <script>
 const $=id=>document.getElementById(id),on=(id,fn)=>$(id).onclick=fn,say=t=>$('status').textContent=t,C=$('view'),X=C.getContext('2d'),T=512,canvas=(w=T,h=T)=>Object.assign(document.createElement('canvas'),{width:w,height:h}),ctx=c=>c.getContext('2d'),uid=()=>crypto.randomUUID()
@@ -194,13 +195,30 @@ function edit(f){mark();f();finish()}
 function back(a,b){if(!a.length||g)return;b.push(snapshot());({d,n}=a.pop());mode='';finish()}
 on('undo',()=>back(undo,redo));on('redo',()=>back(redo,undo))
 async function post(path,data){let r=await fetch(path,{method:'POST',body:JSON.stringify(data)});if(!r.ok)throw Object.assign(Error(path),{reason:r.statusText});return r}
-async function encode(id){if(files.has(id))return files.get(id);let url=images.get(id).toDataURL(),bytes=Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0)),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');return {url,hash}}
-const saveWriter=uid();let saveSeq=0,saveRetry=2000
+async function encode(id){if(files.has(id))return files.get(id);let im=images.get(id);if(!im.toDataURL){let c=canvas();ctx(c).drawImage(im,0,0);im=c}let url=im.toDataURL(),bytes=Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0)),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');return {url,hash}}
+const saveWriter=uid();let saveSeq=0,saveRetry=2000,resend=false
 function save(){clearTimeout(timer);serial=serial.then(async()=>{if(!dirty)return;if(g){clearTimeout(timer);timer=setTimeout(save,650);return}let v=version,body=structuredClone(d),known=new Map();body.activeLayer=L().id;body.revision=rev;body.writer=saveWriter;body.seq=++saveSeq;body.files={}
-for(let l of [...body.layers,...(body.versions||[])])for(let map of [l.tiles,l.mask])for(let t of Object.values(map))if(t.id.includes('-')){let id=t.id,obj=known.get(id)||await encode(id);known.set(id,obj);t.id=obj.hash;if(obj.url)body.files[obj.hash]=obj.url}
-rev=+(await (await post('/canvas',body)).text());for(let [id,obj] of known)files.set(id,{hash:obj.hash});saveRetry=2000
-if(v===version){dirty=false;say('บันทึกแล้ว • '+rev)}}).catch(e=>{if(e.reason==='revision')return say('บันทึกไม่ได้ • มีหน้าต่างอื่นบันทึกงานนี้แล้ว อย่าเพิ่งปิดหน้านี้')
-console.error(e);clearTimeout(timer);timer=setTimeout(save,saveRetry);saveRetry=Math.min(30000,saveRetry*2);say('บันทึกไม่ได้ชั่วคราว • กำลังลองใหม่ อย่าเพิ่งปิดหน้านี้')});return serial}
+for(let l of [...body.layers,...(body.versions||[])])for(let map of [l.tiles,l.mask])for(let t of Object.values(map))if(t.id.includes('-')||resend&&images.has(t.id)){let id=t.id,obj=known.get(id)||await encode(id);known.set(id,obj);t.id=obj.hash;if(obj.url)body.files[obj.hash]=obj.url}
+rev=+(await (await post('/canvas',body)).text());for(let [id,obj] of known)files.set(id,{hash:obj.hash});saveRetry=2000;stuckFor=''
+if(v===version){dirty=false;say('บันทึกแล้ว • '+rev)}}).catch(e=>{let [why,...bad]=(e.reason||'').split(' ');if(why==='revision')return say('บันทึกไม่ได้ • มีหน้าต่างอื่นบันทึกงานนี้แล้ว อย่าเพิ่งปิดหน้านี้')
+console.error(e)
+if(why==='tile'){resend=true;files.clear() // a picture file is gone: send every picture this page still holds
+let gone=bad.filter(id=>!images.has(id)&&holders(id).length);if(gone.length)return stuck(gone)} // it holds none of these: trying again cannot help
+clearTimeout(timer);timer=setTimeout(save,saveRetry);saveRetry=Math.min(30000,saveRetry*2)
+say(why==='tile'?'บันทึกไม่ได้ • ไฟล์ภาพบางส่วนหาย กำลังส่งภาพให้ใหม่ อย่าเพิ่งปิดหน้านี้':why==='locked'?'บันทึกไม่ได้ชั่วคราว • ไฟล์งานถูกโปรแกรมอื่นใช้อยู่ จะลองบันทึกใหม่เอง อย่าเพิ่งปิดหน้านี้':why==='damaged'?'บันทึกไม่ได้ • ไฟล์งานและไฟล์สำรองเสีย อย่าเพิ่งปิดหน้านี้':'บันทึกไม่ได้ชั่วคราว • กำลังลองใหม่ อย่าเพิ่งปิดหน้านี้')});return serial}
+const holders=id=>[...d.layers,...(d.versions||[])].filter(l=>[l.tiles,l.mask].some(map=>Object.values(map).some(t=>t.id===id)))
+const uses=doc=>[...doc.layers,...(doc.versions||[])].flatMap(l=>[l.tiles,l.mask].flatMap(map=>Object.values(map).map(t=>t.id)))
+let stuckFor=''
+// Only advise what really helps. ↶: an earlier step whose pictures are all held here or fine in the present work.
+// Deleting: only when no old version, which cannot be deleted, needs a lost picture as well.
+function stuck(ids){saveRetry=2000;let own=[...new Set(ids.flatMap(holders))],lost=own.filter(l=>d.layers.includes(l)),names=[...new Set(lost.map(l=>'"'+l.name+'"'))].join(', ')
+let fine=new Set(uses(d).filter(id=>!ids.includes(id))),step=undo.findLastIndex(v=>uses(v.d).every(id=>images.has(id)||fine.has(id))),ways=[]
+if(step>=0)ways.push('กด ↶ ย้อน '+(undo.length-step)+' ครั้ง')
+if(lost.length===own.length)ways.push((lost.length===d.layers.length?'เพิ่มเลเยอร์ใหม่ แล้ว':'')+(lost.some(l=>l.locked)?'ปลดล็อกและ':'')+'ลบเลเยอร์ '+names+' (ภาพของเลเยอร์นั้นจะหายทั้งเลเยอร์)')
+let todo=ways.length?ways.join(' หรือ')+' แล้วโปรแกรมจะบันทึกให้เอง':'ย้อนหรือลบเลเยอร์ในหน้านี้แก้ไม่ได้ ให้ผู้ดูแลกู้ไฟล์ภาพ แล้วกดบันทึก'
+say('บันทึกไม่ได้ • ไฟล์ภาพหาย '+todo+' อย่าเพิ่งปิดหน้านี้')
+if(g||stuckFor===ids.join())return;stuckFor=ids.join()
+alert59('บันทึกไม่ได้ เพราะไฟล์ภาพหาย','ไฟล์ภาพ'+(names?'ของเลเยอร์ '+names:'')+(lost.length<own.length?(names?'และ':'')+'ในประวัติเวอร์ชัน':'')+' หายหรือเสีย และหน้านี้ไม่มีภาพนั้นเหลืออยู่ '+todo+' งานที่ยังไม่บันทึกอยู่ในหน้านี้เท่านั้น อย่าเพิ่งปิดจนกว่าจะขึ้นว่าบันทึกแล้ว')}
 on('save',save);window.onbeforeunload=e=>{if(dirty||g||busyAI){e.preventDefault();e.returnValue=true}}
 let brushEdit=false,paths=[],drawing=null,restoring=false
 function family(l){return l.family||l.id}
@@ -801,7 +819,7 @@ for(let i=0;i<data.length;i++)if(data[i]){let x=i%T,y=Math.floor(i/T);b[0]=Math.
 if(b[2])put(out.tiles,k,c,b)}
 edit(()=>{d.layers.splice(--n,2,out);mode=''})}catch{say('โหลดเลเยอร์ไม่สำเร็จ')}finally{document.body.inert=false}}
 window.onkeydown=e=>{
-if(libraryDialog.open||$('book').open)return
+if(libraryDialog.open||$('book').open||$('recovery').open)return
 let k=e.key.toLowerCase(),code=e.code.replace('Key','');if(/^[A-Z]$/.test(code))k=code.toLowerCase()
 if($('keys55').open){
 if(k==='escape'){assign=null;return}
@@ -1003,12 +1021,21 @@ catch{note('ไฟล์ไม่ถูกต้อง หรือเกิน 
 fetch('/brushes').then(r=>r.json()).then(v=>{db=v;ready56=true;quick56()}).catch(()=>say('อ่านคลังบรัชไม่ได้'))
 
 
+on('recoveryOk',()=>$('recovery').close())
+function alert59(title,text){$('recoveryTitle').textContent=title;$('recoveryText').textContent=text;if(!$('recovery').open)$('recovery').showModal()}
 async function init(){
-let r=await fetch('/canvas');if(!r.ok)throw Error()
-d=await r.json()||{w:1600,h:24000,slice:1280,layers:[layer('Background'),layer('Character'),layer('Effects')],revision:0};rev=d.revision;n=d.layers.findIndex(l=>l.id===d.activeLayer);if(n<0)n=Math.min(1,d.layers.length-1)
+let r=await fetch('/canvas');if(!r.ok)throw Object.assign(Error('/canvas'),{reason:r.statusText})
+let saved=await r.json(),recovered=saved?.recovered;delete saved?.recovered
+d=saved||{w:1600,h:24000,slice:1280,layers:[layer('Background'),layer('Character'),layer('Effects')],revision:0};rev=d.revision;n=d.layers.findIndex(l=>l.id===d.activeLayer);if(n<0)n=Math.min(1,d.layers.length-1)
 C.width=C.parentNode.clientWidth;C.height=C.parentNode.clientHeight;fit();choose('G-Pen');say('พร้อมวาด • Free Canvas')
+if(recovered){say('เปิดจากไฟล์สำรอง • ตรวจงานก่อนวาดต่อ');alert59('เปิดงานจากไฟล์สำรอง','ไฟล์งานหลักเสียหรือหายไป โปรแกรมจึงเปิดไฟล์สำรองล่าสุดแทน สิ่งที่แก้ครั้งท้าย ๆ อาจหายไป กรุณาตรวจงานก่อนวาดต่อ ถ้าไฟล์หลักที่เสียยังอยู่ โปรแกรมจะเก็บไว้ ไม่ลบ')}else $('recovery').close()
 let src=localStorage.getItem('send05');if(src){let a=JSON.parse(src);await addImage(a.src,a.name,{prompt:a.prompt,seed:a.seed});await save();if(!dirty)localStorage.removeItem('send05')}}
-init().catch(e=>{console.error(e);say('เปิดงานไม่ได้ กรุณาโหลดหน้าใหม่')})
+function start(again){return init().catch(e=>{console.error(e)
+if(e.reason==='locked'){setTimeout(start,3000,true);say('เปิดงานไม่ได้ชั่วคราว • ไฟล์งานถูกโปรแกรมอื่นใช้อยู่ กำลังลองใหม่เอง')
+if(!again)alert59('ยังเปิดงานไม่ได้','ไฟล์งานถูกโปรแกรมอื่นใช้อยู่ เช่น โปรแกรมสำรองข้อมูลหรือสแกนไวรัส ไฟล์งานไม่ได้ถูกแก้หรือลบ โปรแกรมจะลองเปิดใหม่เองทุก 3 วินาที ถ้ารอนานแล้วยังไม่เปิด ให้ปิดโปรแกรมที่ใช้ไฟล์นี้อยู่');return}
+if(e.reason!=='damaged')return say('เปิดงานไม่ได้ กรุณาโหลดหน้าใหม่')
+say('เปิดงานไม่ได้ • ไฟล์งานและไฟล์สำรองเสีย');alert59('เปิดงานไม่ได้','ไฟล์งานและไฟล์สำรองเปิดไม่ได้ทั้งคู่ โปรแกรมไม่ได้เขียนทับหรือลบไฟล์ใด อย่าลบไฟล์ใน Workspace\\v058\\project และให้ผู้ดูแลตรวจไฟล์ก่อนใช้งานต่อ')})}
+start()
 </script>
 
 

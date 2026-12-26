@@ -1,6 +1,6 @@
 """INKFRAME regression T1-T5. See README.md.
 python run.py [--source FOLDER] [--only T2] [--strict] [--write-baseline] [--write-golden]"""
-import argparse, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
+import argparse, json, msvcrt, os, shutil, socket, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 sys.dont_write_bytecode = True
 import box as boxes
@@ -20,7 +20,7 @@ def serve(folder, port, results, done):
     s = boxes.load(folder)
     page = folder / 'v058' / 'index.html'
     page.write_text(page.read_text('utf8') + '\n<script>' + (here / 'browser_tests.js').read_text('utf8') + '</script>', 'utf8')
-    fault = {'canvas': None}
+    fault, held = {'canvas': None}, {}
 
     class Lost:                                    # the reply never reaches the browser
         def write(self, b): return len(b)
@@ -54,6 +54,17 @@ def serve(folder, port, results, done):
                     a, b = (f, off / f.name) if hide else (off / f.name, f)
                     if a.exists(): a.replace(b)
                 return self.reply()
+            if self.path == '/__file':             # one file of the disposable project: hide, restore, damage, delete, lock or unlock
+                q = json.loads(self.rfile.read(size))
+                f = s.folder / q['name']
+                if q['do'] == 'hide': f.replace(s.root / 'temp' / f.name)
+                elif q['do'] == 'restore': (s.root / 'temp' / f.name).replace(f)
+                elif q['do'] == 'damage': f.write_bytes(f.read_bytes()[:40])
+                elif q['do'] == 'delete': f.unlink(missing_ok=True)
+                elif q['do'] == 'lock':            # the content is locked, as by a backup program: opening works, reading does not
+                    held[f] = open(f, 'r+b'); msvcrt.locking(held[f].fileno(), msvcrt.LK_NBLCK, f.stat().st_size)
+                elif q['do'] == 'unlock' and f in held: held.pop(f).close()
+                return self.reply(json.dumps(f.exists()).encode())
             if self.path == '/__old':              # turn a new history record into the V0.5.8 format
                 f = s.history / (json.loads(self.rfile.read(size))['id'] + '.json')
                 old = json.loads(f.read_text('utf8')); old.pop('recipe', None); f.write_text(json.dumps(old), 'utf8')

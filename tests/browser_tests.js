@@ -109,6 +109,73 @@ test('T2.11 an old request that arrives late cannot overwrite newer work',async(
  await reset(make({},F));edit(()=>L().name='old');await save();let late=sent.findLast(v=>v[0]==='/canvas')[1];edit(()=>L().name='new');await save()
  await realFetch('/canvas',{method:'POST',body:late});check((await server()).layers[0].name==='new','newer work overwritten')
  edit(()=>L().name='newest');await save();check((await server()).layers[0].name==='newest','saving broken afterwards')})
+const file=(name,act)=>tell('/__file',{name,do:act}).then(r=>r.json())
+test('T2.18 opening from the backup is explained in Thai and work goes on [S3]',async()=>{
+ await reset(make({},F));edit(()=>L().name='in backup');await save();edit(()=>L().name='main only');await save();await file('project.inkframe','damage');await start()
+ let box=$('recovery'),text=box.textContent;check(box.open&&/ไฟล์สำรอง/.test(text),'no message: '+$('status').textContent);check(L().name==='in backup','opened: '+L().name);check(!('recovered' in d),'marker stays in the project')
+ $('recoveryOk').click();check(!box.open,'message cannot be closed');edit(()=>L().name='after');await save();check(!dirty,'cannot save: '+$('status').textContent)
+ await start();check(!box.open&&L().name==='after','shown again after a good save')})
+test('T2.19 both files damaged: explained in Thai, page stays without a project [S3]',async()=>{
+ await reset(make({},F));edit(()=>L().name='x');await save();for(let f of ['project.inkframe','project.bak'])await file(f,'damage')
+ let keep=d;d=undefined
+ try{await start();check(d===undefined,'an empty project was opened');check($('recovery').open&&/ทั้งคู่/.test($('recovery').textContent)&&/ไม่ได้/.test($('status').textContent),'no message: '+$('status').textContent)
+  d=keep;edit(()=>L().name='y');await save();check(dirty&&/อย่าเพิ่งปิด/.test($('status').textContent),'save: '+$('status').textContent)
+ }finally{d=keep;$('recovery').close();for(let f of ['project.inkframe','project.bak'])await file(f,'delete');rev=0;await save()}
+ check(!dirty,'page cannot save after the files are fixed')})
+test('T2.20 a picture file that vanished is sent again by the page that still has it [S3]',async()=>{
+ await reset(layer('S'));stroke();await save();let l=(await server()).layers[0],name=Object.values(l.tiles)[0].id+'.png';$('undo').click();await save();await file(name,'delete')
+ $('redo').click();await save();check(await until(()=>!dirty,6000),'saving stays blocked: '+$('status').textContent)
+ check(await (await realFetch('/tile/'+name.slice(0,64))).ok,'picture not on the server')
+ // the same for a picture that was loaded from the server
+ await start();$('recovery').open&&$('recovery').close();let id=Object.values(L().tiles)[0].id;await fetchTile(id);edit(()=>L().tiles={});await save();await file(id+'.png','delete');$('undo').click();await save()
+ check(await until(()=>!dirty,6000),'saving stays blocked for a loaded picture');for(let t of Object.values((await server()).layers[0].tiles))check((await realFetch('/tile/'+t.id)).ok,'loaded picture not on the server')})
+test('T2.25 project locked during a save: the drawing stays and is saved by itself after the release [S3]',async()=>{
+ await reset(layer('S'));edit(()=>L().name='S2');await save();await file('project.inkframe','lock')
+ try{stroke();await save();let t=$('status').textContent;check(dirty&&/ถูกโปรแกรมอื่นใช้อยู่/.test(t)&&!/เสีย|หน้าต่างอื่น/.test(t),'message: '+t);check(Object.keys(L().tiles).length,'the drawing is gone')
+ }finally{await file('project.inkframe','unlock')}
+ check(await until(()=>!dirty,9000),'not saved by itself: '+$('status').textContent);let l=(await server()).layers[0]
+ check(l.name==='S2'&&Object.keys(l.tiles).length===Object.keys(L().tiles).length,'saved project lacks the drawing')})
+test('T2.26 project locked at the start: explained in Thai, opened by itself after the release [S3]',async()=>{
+ await reset(layer('S'));edit(()=>L().name='in backup');await save();edit(()=>L().name='newest');await save();await file('project.inkframe','lock');let keep=d;d=undefined
+ try{await start();let text=$('recovery').textContent;check(d===undefined,'something was opened');check($('recovery').open&&/ถูกโปรแกรมอื่นใช้อยู่/.test(text)&&!/ไฟล์สำรอง|เสีย/.test(text),'message: '+text)
+  $('recoveryOk').click();await sleep(3500);check(!$('recovery').open&&d===undefined,'the message comes back at every attempt')
+ }finally{await file('project.inkframe','unlock');if(!await until(()=>d,8000))d=keep}
+ check(d!==keep&&L().name==='newest','opened: '+(d!==keep&&L().name));check(!$('recovery').open,'message still open');edit(()=>L().name='after');await save();check(!dirty,'cannot save: '+$('status').textContent)})
+test('T2.27 shortcuts do nothing while the warning is open [S3]',async()=>{
+ await reset(layer('S'));edit(()=>L().name='changed');await save();let key=o=>document.body.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,...o}))
+ alert59('x','y');try{key({key:'e',code:'KeyE'});key({key:'z',code:'KeyZ',ctrlKey:true});check(tool==='G-Pen'&&L().name==='changed',`tool ${tool}, layer ${L().name}`)}finally{$('recovery').close()}
+ key({key:'z',code:'KeyZ',ctrlKey:true});check(L().name==='S','setup: undo key does nothing');key({key:'e',code:'KeyE'});check(tool!=='G-Pen','setup: tool key does nothing');choose('G-Pen');await save()})
+test('T2.28 a lost picture this page does not hold: no endless attempts, the user is told what to do [S3]',async()=>{
+ for(let way of ['undo','delete']){
+  await reset(layer('S'));edit(()=>d.layers.push(make({name:'Ghost',visible:false},x=>x.fillRect(100,100,77,way==='undo'?88:99))));await save();await start()
+  let l=d.layers.find(v=>v.name==='Ghost'),id=Object.values(l.tiles)[0].id;check(!images.has(id),'setup: picture in memory')
+  edit(()=>{d.layers=d.layers.filter(v=>v!==l);n=0});await save();check(!dirty,'setup save failed');await file(id+'.png','delete');$('undo').click();await save()
+  let text=$('recovery').textContent,from=sent.length;check(dirty&&$('recovery').open&&/Ghost/.test(text)&&/ย้อน 1 ครั้ง หรือลบเลเยอร์/.test(text)&&/Ghost/.test($('status').textContent),'message: '+text+' / '+$('status').textContent)
+  $('recoveryOk').click();await sleep(4500);check(!sent.slice(from).some(v=>v[0]==='/canvas'),'still trying')
+  await save();check(!$('recovery').open,'the same warning opens again');stroke();await save();check(dirty&&/ย้อน 2 ครั้ง/.test($('status').textContent),'after a stroke: '+$('status').textContent)
+  if(way==='undo'){$('undo').click();$('undo').click()}else{n=d.layers.findIndex(v=>v.name==='Ghost');$('del').click()}
+  check(await until(()=>!dirty,4000),way+' does not help: '+$('status').textContent);if(way==='delete')check(Object.keys((await server()).layers[0].tiles).length,'work drawn meanwhile is not saved')}})
+// Ghost: a hidden layer from an earlier visit whose picture file is lost after the layer was deleted; ↶ brings it back and the undo list is empty.
+async function ghost(ink,more=()=>{}){
+ await reset(layer('S'));edit(()=>{let l=make({name:'Ghost',visible:false},x=>x.fillRect(100,100,66,ink));d.layers.push(l);more(l)});await save();await start();undo=[];redo=[]
+ let l=d.layers[1],id=Object.values(l.tiles)[0].id;check(!images.has(id),'setup: picture in memory')
+ edit(()=>{d.layers.pop();d.versions=[];n=0});await save();check(!dirty,'setup save failed');await file(id+'.png','delete');$('undo').click();await save();check(dirty&&$('recovery').open,'setup: no warning');return id}
+test('T2.29 a lost picture: undo is advised only when it helps, deleting the layer does help [S3]',async()=>{
+ await ghost(41);let text=$('recovery').textContent,now=()=>$('status').textContent;check(!undo.length&&!/ย้อน/.test(text+now()),'undo advised with an empty list: '+text);check(/ลบเลเยอร์ "Ghost" \(ภาพของเลเยอร์นั้นจะหาย/.test(text),'message: '+text)
+ $('recoveryOk').click();stroke();await save();check(!$('undo').disabled&&dirty&&!/ย้อน/.test(now())&&/ลบเลเยอร์ "Ghost"/.test(now()),'undo works but does not help: '+now())
+ edit(()=>{d.layers=d.layers.filter(l=>l.name==='Ghost');n=0;L().locked=true});await save();check(dirty&&/เพิ่มเลเยอร์ใหม่ แล้วปลดล็อกและลบเลเยอร์ "Ghost"/.test(now()),'only layer, locked: '+now())
+ $('add').click();n=d.layers.findIndex(l=>l.name==='Ghost');$('lock').click();$('del').click();check(await until(()=>!dirty,4000),'the advice does not help: '+now())})
+test('T2.30 a lost picture that an old version needs too: no advice that cannot help [S3]',async()=>{
+ await ghost(42,l=>archive(l));let text=$('recovery').textContent;check(/แก้ไม่ได้/.test(text)&&/Ghost/.test(text)&&/ประวัติเวอร์ชัน/.test(text)&&!/ลบเลเยอร์ "|กด ↶|บันทึกให้เอง/.test(text+$('status').textContent),'message: '+text)
+ $('recoveryOk').click();n=1;$('del').click();await save();check(dirty&&/แก้ไม่ได้/.test($('status').textContent),'setup: deleting helps after all')
+ edit(()=>d.versions=[]);await save();check(!dirty,'cannot save afterwards');$('recovery').close()})
+test('T2.31 the same picture lost again after a good save: the warning opens again [S3]',async()=>{
+ await ghost(43);$('recoveryOk').click();n=1;$('del').click();await save();check(!dirty&&!$('recovery').open,'setup: '+$('status').textContent)
+ $('undo').click();await save();check(dirty&&$('recovery').open,'no warning the second time');$('recoveryOk').click();n=1;$('del').click();await save();check(!dirty,'cannot save afterwards')})
+test('T2.32 project locked at the start: the message closes by itself after the release [S3]',async()=>{
+ await reset(layer('S'));edit(()=>L().name='newest');await save();await file('project.inkframe','lock');let keep=d;d=undefined
+ try{await start();check($('recovery').open&&d===undefined,'setup: no message')}finally{await file('project.inkframe','unlock');if(!await until(()=>d,8000))d=keep}
+ let open=!await until(()=>!$('recovery').open,1000);$('recovery').close();check(d!==keep,'not opened');check(!open,'message still open over the opened project')})
 
 // ---------- T3 AI values ----------
 // every value differs from both presets, otherwise a value that is not restored would go unnoticed

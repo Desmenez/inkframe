@@ -1,5 +1,5 @@
 """Server side of T2, T3 and T5. Started by run.py inside a disposable copy."""
-import contextlib, io, json, re, sys, threading, traceback, urllib.error, urllib.request
+import contextlib, io, json, msvcrt, re, sys, threading, traceback, urllib.error, urllib.request
 from pathlib import Path
 sys.dont_write_bytecode = True
 here = Path(__file__).resolve().parent
@@ -67,6 +67,231 @@ def _():
     clear()
     code, _ = http('/canvas', doc('x', 0, {'0,0': dict(id='a' * 64, box=[0, 0, 9, 9])}))
     check(code != 200, 'saved a project whose tile file does not exist')
+
+
+def files(pattern='project.*'):
+    return {f.name: f.read_bytes() for f in s.folder.glob(pattern) if f.is_file()}
+
+
+def saved(*names):
+    """A fresh project saved once per name: the last is the main file, the one before it is the .bak."""
+    clear()
+    for i, name in enumerate(names): check(http('/canvas', doc(name, i))[0] == 200, 'setup save failed')
+
+
+def opened():
+    code, body = http('/canvas')
+    check(code == 200, f'GET /canvas -> {code}')
+    return json.loads(body)
+
+
+WRONG = {'cut short': lambda b: b[:40], 'empty': lambda b: b'', 'zero bytes': lambda b: bytes(len(b)), 'not a project': lambda b: b'{"revision": 9}',
+         'layer without tiles': lambda b: b.replace(b'"tiles"', b'"tilez"'), 'JSON null': lambda b: b'null'}
+
+
+@test('T2.12 after a recovery saving works, damaged file and good .bak are kept [S3]')
+def _():
+    for label, harm in WRONG.items():
+        saved('one', 'two')
+        bak, bad = files()['project.bak'], harm(s.doc.read_bytes())
+        s.doc.write_bytes(bad)
+        page = opened()
+        check(page['layers'][0]['name'] == 'one' and page.get('recovered') is True, f'{label}: page not told about the backup')
+        check(files() == {'project.inkframe': bad, 'project.bak': bak}, f'{label}: opening changed a file')
+        for i in (1, 2):
+            code, rev = http('/canvas', dict(page, files={}, layers=doc(f'new {i}', 0)['layers']))
+            check(code == 200, f'{label}: save {i} after recovery -> {code}')
+            page['revision'] = int(rev)
+            check(bad in files('project.damaged-*').values(), f'{label}: damaged file not kept')
+            if i == 1: check(files()['project.bak'] == bak, f'{label}: good .bak overwritten')
+        check(len(files('project.damaged-*')) == 1, f'{label}: more than one kept file')
+        page = opened()
+        check(page['layers'][0]['name'] == 'new 2' and 'recovered' not in page, f'{label}: new work not opened normally')
+        check(json.loads(files()['project.bak'])['layers'][0]['name'] == 'new 1', f'{label}: .bak not renewed')
+
+
+@test('T2.13 main file missing: the .bak is opened, not an empty project [S3]')
+def _():
+    saved('one', 'two')
+    s.doc.unlink()
+    page = opened()
+    check(page and page['layers'][0]['name'] == 'one' and page.get('recovered'), 'opened as empty')
+    check(http('/canvas', doc('blank', 0))[0] != 200, 'an empty new project replaced it')
+    check(http('/canvas', dict(page, files={}))[0] == 200 and opened()['layers'][0]['name'] == 'one', 'cannot save after recovery')
+
+
+@test('T2.14 both files damaged: error, nothing opened or overwritten [S3]')
+def _():
+    def refused(label):
+        was = files()
+        code, _ = http('/canvas')
+        check(code == 500, f'{label}: GET /canvas -> {code}')
+        for rev in (0, 1, 2): check(http('/canvas', doc('blank', rev))[0] != 200, f'{label}: save with revision {rev} accepted')
+        check(files() == was, f'{label}: files changed')
+    saved('one', 'two'); s.doc.write_bytes(b'{oops'); s.doc.with_suffix('.bak').write_bytes(b''); refused('both damaged')
+    saved('one'); s.doc.write_bytes(b'{oops'); refused('damaged, no .bak')
+    saved('one', 'two'); s.doc.unlink(); s.doc.with_suffix('.bak').write_bytes(b'{oops'); refused('missing, .bak damaged')
+
+
+@contextlib.contextmanager
+def locked(path, how='content'):
+    """content = byte-range lock: opening works, reading fails. open = only held open: reading works, replacing fails."""
+    f = open(path, 'r+b')
+    try:
+        if how == 'content': msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, max(1, path.stat().st_size))
+        yield f
+    finally: f.close()
+
+
+def says(reason, answer, label):
+    check(answer[0] == 500 and reason.encode() in answer[1], f'{label}: {answer[0]} without "{reason}"')
+
+
+@test('T2.15 main file opened by another program without sharing: told as locked, nothing changed [S3]')
+def _():
+    import ctypes
+    saved('one', 'two')
+    was, k = files('*'), ctypes.WinDLL('kernel32', use_last_error=True)
+    k.CreateFileW.restype, k.CreateFileW.argtypes = ctypes.c_void_p, [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = k.CreateFileW(str(s.doc), 0x80000000, 0, None, 3, 0, None)      # no sharing
+    check(handle not in (None, ctypes.c_void_p(-1).value), 'could not lock the file')
+    try:
+        says('locked', http('/canvas'), 'open')
+        for rev in (1, 2): says('locked', http('/canvas', doc('page', rev)), f'save with revision {rev}')
+    finally: k.CloseHandle(handle)
+    check(files('*') == was, 'a file changed')
+    check(opened()['layers'][0]['name'] == 'two', 'main file not used after it was released')
+
+
+@test('T2.21 content of the project locked (byte range): no backup, no rename, the page saves after the release [S3]')
+def _():
+    saved('one', 'two', 'three')
+    was = files('*')
+    with locked(s.doc):
+        try: s.doc.read_bytes(); raise Fail('setup: the lock does not stop reading')
+        except PermissionError: pass
+        says('locked', http('/canvas'), 'open')
+        for rev in (2, 3): says('locked', http('/canvas', dict(doc('page', rev), writer='A', seq=rev)), f'save with revision {rev}')
+    check(files('*') == was, 'a file changed')
+    page = opened()
+    check(page['layers'][0]['name'] == 'three' and 'recovered' not in page, 'main file not used after the release')
+    check(http('/canvas', dict(doc('page', 3), writer='A', seq=4))[0] == 200 and opened()['layers'][0]['name'] == 'page', 'the page cannot save after the release')
+    check(not files('project.damaged-*'), 'a good file was renamed as damaged')
+    s.doc.write_bytes(b'{oops')
+    was = files('*')
+    with locked(s.doc.with_suffix('.bak')): says('locked', http('/canvas'), 'main damaged, .bak locked')
+    check(files('*') == was and opened().get('recovered'), 'backup not used after the release')
+
+
+@test('T2.22 a lock that ends within a moment is not noticed: reading is tried again [S3]')
+def _():
+    sleep = s.time.sleep                           # the test box replaces it: waiting is where the lock ends
+    try:
+        for tries in (1, 2):
+            saved('one', 'two')
+            for label, ask in (('open', lambda: http('/canvas')), ('save', lambda: http('/canvas', doc('page', 2)))):
+                with locked(s.doc) as f:
+                    waits = []
+                    def wait(t):
+                        waits.append(t)
+                        if len(waits) == tries: f.close()
+                    s.time.sleep = wait
+                    code, _ = ask()
+                    s.time.sleep = sleep
+                check(code == 200, f'{label}: {code} although the lock ended at wait {tries}')
+                check(len(waits) == tries and .05 <= sum(waits) <= 2, f'{label}: waits {waits}')
+    finally: s.time.sleep = sleep
+
+
+@test('T2.23 a lock that starts during a save leaves a good main file and a good .bak [S3]')
+def _():
+    good = lambda name: json.loads(files()[name])['layers'][0]['name']
+    real = s.tile_ids
+    for how in ('content', 'open'):
+        saved('one', 'two')
+        with contextlib.ExitStack() as stack:
+            def late(data):                        # called for the new project after the old one was read
+                if data['layers'][0]['name'] == 'page' and not held: held.append(stack.enter_context(locked(s.doc, how)))
+                return real(data)
+            held = []
+            s.tile_ids = late
+            try: says('locked', http('/canvas', doc('page', 2)), how)
+            finally: s.tile_ids = real
+            check(held, 'setup: never locked')
+        check(good('project.inkframe') == 'two', f'{how}: main file changed')
+        check(good('project.bak') in ('one', 'two'), f'{how}: .bak damaged')
+        check(http('/canvas', doc('page', 2))[0] == 200 and opened()['layers'][0]['name'] == 'page', f'{how}: cannot save after the release')
+
+
+@test('T2.24 damaged picture files: replaced when sent, refused when new, no obstacle in saved work [S3]')
+def _():
+    import base64, hashlib
+    url = boxes.png(s, (12, 12), (1, 1, 5, 5))
+    raw = base64.b64decode(url.split(',')[1])
+    k = hashlib.sha256(raw).hexdigest()
+    f = s.folder / (k + '.png')
+    tiles, up = {'0,0': dict(id=k, box=[0, 0, 9, 9])}, {k: url}
+    put = lambda rev, t, sent={}: http('/canvas', dict(doc('p', rev, t), files=sent))
+    for label, bad in (('empty', b''), ('half', raw[:len(raw) // 2]), ('zeros', bytes(len(raw)))):
+        clear(); f.write_bytes(bad)
+        says('tile ' + k, put(0, tiles), f'{label}: new reference')
+        check(files('*') == {f.name: bad}, f'{label}: a refused save changed a file')
+        check(put(0, tiles, up)[0] == 200 and f.read_bytes() == raw, f'{label}: sent picture does not replace the file')
+        f.write_bytes(bad)                         # now it is damaged in saved work
+        for rev, t, step in ((1, tiles, 'same project'), (2, {}, 'removed'), (3, {}, 'saved without it'), (4, tiles, 'undo of the removal')):
+            check(put(rev, t)[0] == 200, f'{label}: saving is blocked: {step}')
+        check(put(5, tiles, up)[0] == 200 and f.read_bytes() == raw, f'{label}: not repaired in saved work')
+    read, seen = s.read_doc, []
+    s.read_doc = lambda p: (seen.append(p.name), read(p))[1]
+    try: check(put(6, tiles)[0] == 200, 'autosave failed')
+    finally: s.read_doc = read
+    check(not [n for n in seen if n.endswith('.png')], f'an autosave without changed pictures reads {seen}')
+    check(put(7, {})[0] == 200, 'setup save failed')
+    with locked(f): says('locked', put(8, tiles), 'new reference to a locked picture')
+    check(put(8, tiles)[0] == 200, 'good picture refused after the release')
+
+
+@test('T2.16 pictures already lost from saved work do not block saving, new ones do [S3]')
+def _():
+    import base64, hashlib
+    clear()
+    raw = {}
+    for name, size in dict(old=(8, 8), mask=(9, 9), new=(10, 10)).items():
+        url = boxes.png(s, size, (1, 1, 4, 4))
+        raw[name] = hashlib.sha256(base64.b64decode(url.split(',')[1])).hexdigest(), url
+    tile = lambda name: dict(id=raw[name][0], box=[0, 0, 9, 9])
+    put = lambda rev, names, up=(), mask={}: http('/canvas', dict(doc('p', rev, {f'{i},0': tile(n) for i, n in enumerate(names)}),
+        files={raw[n][0]: raw[n][1] for n in up}, layers=[dict(doc('p', rev, {f'{i},0': tile(n) for i, n in enumerate(names)})['layers'][0], mask=mask)]))
+    check(put(0, ['old'], ['old', 'mask'], {'0,0': tile('mask')})[0] == 200, 'setup save failed')
+    for n in ('old', 'mask'): (s.folder / (raw[n][0] + '.png')).unlink()
+    check(put(1, ['old'], mask={'0,0': tile('mask')})[0] == 200, 'saving the same project is blocked')
+    check(put(2, ['old', 'new'], ['new'], {'0,0': tile('mask')})[0] == 200, 'saving new work is blocked')
+    check(put(3, ['new'])[0] == 200, 'removing the lost picture is blocked')
+    check(put(4, ['new'])[0] == 200, 'setup save failed')
+    check(put(5, ['old', 'new'], mask={'0,0': tile('mask')})[0] == 200, 'undo of the removal is blocked')
+    was = files()
+    for label, names, extra in (('tile', ['old', 'new', 'x'], {}), ('mask', ['new'], {'0,0': dict(id='c' * 64, box=[0, 0, 9, 9])})):
+        raw['x'] = 'd' * 64, ''
+        check(put(6, names, mask=extra)[0] != 200, f'new missing {label} accepted')
+    check(files() == was, 'a refused save changed a file')
+    versions = dict(doc('p', 6), versions=[doc('v', 0, {'0,0': dict(id='e' * 64, box=[0, 0, 9, 9])})['layers'][0]])
+    check(http('/canvas', versions)[0] != 200, 'missing picture in an older version accepted')
+    check('lost' not in opened(), 'server bookkeeping sent to the page')
+
+
+@test('T2.17 a page that was open when the main file got damaged can save, a stale tab cannot [S3]')
+def _():
+    saved('one', 'two', 'three')                   # main 3, .bak 2
+    s.doc.write_bytes(b'{oops')
+    code, rev = http('/canvas', dict(doc('still open', 3), writer='A', seq=1))
+    check(code == 200 and opened()['layers'][0]['name'] == 'still open', 'the open page is refused')
+    for old in (2, 3): check(http('/canvas', dict(doc('stale tab', old), writer='B', seq=1))[0] != 200, f'stale tab with revision {old} accepted')
+    saved('one', 'two', 'three')
+    s.doc.write_bytes(b'{oops')
+    code, rev = http('/canvas', dict(doc('reopened', 2), writer='A', seq=1))
+    check(code == 200 and int(rev) > 3, f'revision {rev.decode()} may match a tab that is still open')
+    check(http('/canvas', dict(doc('stale tab', 3), writer='B', seq=1))[0] != 200, 'stale tab accepted after recovery')
 
 
 @test('T2.8 stale revision is refused and data kept')

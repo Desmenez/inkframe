@@ -212,35 +212,95 @@ folder=root/'v058'/'project'
 folder.mkdir(exist_ok=True)
 doc=folder/'project.inkframe'
 gate=threading.Lock()
+def read_doc(path):
+    # Another program (antivirus, backup) can hold the file for a moment: that is not a damaged file.
+    for wait in (.1,.4):
+        try:return path.read_bytes()
+        except FileNotFoundError:raise
+        except OSError:time.sleep(wait)
+    return path.read_bytes()
+def tile_ids(data):
+    # Every picture a project uses. Raises when the page could not open the project.
+    if not isinstance(data['revision'],int) or not data['layers']:raise ValueError('project')
+    return {t['id'] for l in [*data['layers'],*(data.get('versions') or [])] for part in ('tiles','mask') for t in l[part].values()}
+def sound(k):
+    # A picture file is complete when its content matches its name. Raises OSError when it cannot be read right now.
+    try:return hashlib.sha256(read_doc(folder/(k+'.png'))).hexdigest()==k
+    except FileNotFoundError:return False
+def broken(k):
+    try:return not sound(k)
+    except OSError:return True
+def open_doc():
+    # (project, from_backup). The backup is used when the main file is missing or damaged; no file is changed here.
+    # A file that cannot be read now (locked by another program) is not damaged: 'locked' tells the page to try again.
+    found=False
+    for path in (doc,doc.with_suffix('.bak')):
+        try:
+            data=json.loads(read_doc(path))
+            tile_ids(data)
+            return data,path!=doc
+        except FileNotFoundError:pass
+        except OSError as e:raise ValueError('locked') from e
+        except (ValueError,KeyError,TypeError,AttributeError,RecursionError) as e:
+            found=True
+            print('cannot open',path.name,repr(e)[:200],file=sys.stderr)
+    if found:raise ValueError('damaged')
+    return None,False
 def store_canvas(data):
+    # Another program can also lock a file between reading and writing: the page keeps its work and tries again.
+    try:return write_canvas(data)
+    except PermissionError as e:raise ValueError('locked') from e
+def write_canvas(data):
     with gate:
-        now=json.loads(doc.read_bytes()) if doc.exists() else None
-        if now and now['revision']!=data['revision']:
+        now,backup=open_doc()
+        # A page that is newer than the backup had the project open before the main file was damaged: it may continue.
+        if now and now['revision']!=data['revision'] and not (backup and data['revision']>now['revision']):
             # The same page wrote the current revision but never got the reply: it may continue.
             # Any other page, and a late older request from this page, is still refused.
             if not data.get('writer') or now.get('writer')!=data['writer'] or data['seq']<now['seq']:raise ValueError('revision')
             if data['seq']==now['seq']:return str(now['revision']).encode()
             data['revision']=now['revision']
-        for k,url in data.pop('files').items():
+        files=data.pop('files')
+        for k in ('lost','recovered'):data.pop(k,None)
+        # Refuse new references to pictures whose file is missing or damaged. Pictures that were already lost from saved
+        # work stay allowed (also after undo, so they are remembered in 'lost'), otherwise the user could never save again.
+        # Only pictures that enter or leave the project are read, so an autosave stays fast.
+        used=tile_ids(data)
+        known=tile_ids(now)|set(now.get('lost',[])) if now else set()
+        bad=[k for k in sorted(used-known-set(files)) if not sound(k)]
+        if bad:raise ValueError(' '.join(['tile',*bad[:20]]))
+        there={p.name for p in os.scandir(folder)}|{k+'.png' for k in files}
+        lost=sorted(k for k in known if k+'.png' not in there or k not in used and k not in files and broken(k))
+        if lost:data['lost']=lost
+        for k,url in files.items():
             raw=base64.b64decode(url.split(',')[1])
             if hashlib.sha256(raw).hexdigest()!=k:raise ValueError('hash')
             path=folder/(k+'.png')
-            if not path.exists():
+            if broken(k):
                 tmp=path.with_suffix('.tmp')
                 tmp.write_bytes(raw)
                 tmp.replace(path)
         data['revision']+=1
+        # After a recovery, skip the numbers the damaged files may have used: a tab still showing one must not match.
+        if backup:data['revision']+=1+len(list(folder.glob('project.damaged-*')))
         tmp=doc.with_suffix('.tmp')
         tmp.write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
-        if doc.exists():shutil.copyfile(doc,doc.with_suffix('.bak'))
+        if not doc.exists():pass
+        elif backup:doc.rename(folder/f'project.damaged-{datetime.datetime.now():%Y%m%d-%H%M%S-%f}.inkframe')
+        else:
+            # Not copied straight over the .bak: a lock in the middle would leave it empty.
+            spare=folder/'project.bak.tmp'
+            spare.write_bytes(read_doc(doc))
+            spare.replace(doc.with_suffix('.bak'))
         tmp.replace(doc)
         return str(data['revision']).encode()
 def load_canvas():
-    # writer/seq stay on the server: a page that sends the project back must not inherit them.
-    with gate:
-        if not doc.exists():return b'null'
-        data=json.loads(doc.read_bytes())
-    return json.dumps({k:v for k,v in data.items() if k not in ('writer','seq')},ensure_ascii=False).encode()
+    # writer/seq/lost stay on the server: a page that sends the project back must not inherit them.
+    with gate:data,backup=open_doc()
+    if not data:return b'null'
+    out={k:v for k,v in data.items() if k not in ('writer','seq','lost')}
+    if backup:out['recovered']=True
+    return json.dumps(out,ensure_ascii=False).encode()
 def slices(data):
     buf=io.BytesIO()
     with zipfile.ZipFile(buf,'w') as archive:
