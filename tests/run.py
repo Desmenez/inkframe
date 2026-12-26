@@ -1,6 +1,6 @@
 """INKFRAME regression T1-T5. See README.md.
 python run.py [--source FOLDER] [--only T2] [--strict] [--write-baseline] [--write-golden]"""
-import argparse, json, msvcrt, os, shutil, socket, subprocess, sys, tempfile, threading, time
+import argparse, json, msvcrt, os, shutil, socket, stat, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 sys.dont_write_bytecode = True
 import box as boxes
@@ -57,13 +57,14 @@ def serve(folder, port, results, done):
                     a, b = (f, off / f.name) if hide else (off / f.name, f)
                     if a.exists(): a.replace(b)
                 return self.reply()
-            if self.path == '/__file':             # one file of the disposable project: hide, restore, damage, delete, lock or unlock
+            if self.path == '/__file':             # one file of the disposable project: hide, restore, damage, delete, lock, unlock, readonly or writable
                 q = json.loads(self.rfile.read(size))
                 f = s.folder / q['name']
                 if q['do'] == 'hide': f.replace(s.root / 'temp' / f.name)
                 elif q['do'] == 'restore': (s.root / 'temp' / f.name).replace(f)
                 elif q['do'] == 'damage': f.write_bytes(f.read_bytes()[:40])
                 elif q['do'] == 'delete': f.unlink(missing_ok=True)
+                elif q['do'] in ('readonly', 'writable'): f.chmod(stat.S_IREAD if q['do'] == 'readonly' else stat.S_IWRITE)
                 elif q['do'] == 'lock':            # the content is locked, as by a backup program: opening works, reading does not
                     held[f] = open(f, 'r+b'); msvcrt.locking(held[f].fileno(), msvcrt.LK_NBLCK, f.stat().st_size)
                 elif q['do'] == 'unlock' and f in held: held.pop(f).close()

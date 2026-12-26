@@ -21,6 +21,7 @@ body.u6>header #export{background:var(--draw);color:#17190f;font-weight:600}
 .sep6{width:1px;height:22px;background:var(--line);margin:0 6px}
 #zoom6{min-width:46px;text-align:center;font-variant-numeric:tabular-nums;color:var(--dim)}
 body.u6>footer{background:var(--panel);border-top:1px solid var(--line);gap:14px}
+#status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#tool6,#coords{flex:none;white-space:nowrap}
 #tool6{color:var(--dim)}#tool6 b{color:inherit;letter-spacing:0;font-weight:600}
 
 /* left: two tabs, one job each */

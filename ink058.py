@@ -270,6 +270,10 @@ def write_canvas(data):
             if not data.get('writer') or now.get('writer')!=data['writer'] or data['seq']<now['seq']:raise ValueError('revision')
             if data['seq']==now['seq']:return str(now['revision']).encode()
             data['revision']=now['revision']
+        # Told apart from a lock, and before anything is written: waiting does not help, and each try would renew the .bak.
+        if now and not backup:
+            fixed=[p.name for p in (doc,doc.with_suffix('.bak')) if p.exists() and not os.access(p,os.W_OK)]
+            if fixed:raise ValueError(' '.join(['readonly',*fixed]))
         files=data.pop('files')
         for k in ('lost','recovered'):data.pop(k,None)
         # Refuse new references to pictures whose file is missing or damaged. Pictures that were already lost from saved

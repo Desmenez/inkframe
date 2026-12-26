@@ -143,10 +143,10 @@ body>header button:hover{background:#3b4049}body>header #lib{background:#363c36;
 <button id=apply56 class=on>ใช้บรัชนี้</button><button id=rename56>บันทึกชื่อ / หมวด</button><button id=duplicate56>ทำสำเนา</button>
 <button id=replace56>แทนที่ด้วยค่าที่กำลังใช้</button><button id=single56>ส่งออกหนึ่งหัว</button><button id=trash56>ถังขยะ</button>
 </div></div><footer id=note56></footer></dialog>
-<dialog id=recovery style="width:min(480px,92vw)"><b id=recoveryTitle></b><p id=recoveryText style="line-height:1.7"></p><button id=recoveryOk class=on>รับทราบ</button></dialog>
+<dialog id=recovery style="width:min(480px,92vw)"><b id=recoveryTitle></b><p id=recoveryText style="line-height:1.7;overflow-wrap:anywhere"></p><button id=recoveryOk class=on>รับทราบ</button></dialog>
 
 <script>
-const $=id=>document.getElementById(id),on=(id,fn)=>$(id).onclick=fn,say=t=>$('status').textContent=t,C=$('view'),X=C.getContext('2d'),T=512,canvas=(w=T,h=T)=>Object.assign(document.createElement('canvas'),{width:w,height:h}),ctx=c=>c.getContext('2d'),uid=()=>crypto.randomUUID()
+const $=id=>document.getElementById(id),on=(id,fn)=>$(id).onclick=fn,say=t=>$('status').title=$('status').textContent=t,C=$('view'),X=C.getContext('2d'),T=512,canvas=(w=T,h=T)=>Object.assign(document.createElement('canvas'),{width:w,height:h}),ctx=c=>c.getContext('2d'),uid=()=>crypto.randomUUID()
 const layer=name=>({name,id:uid(),tiles:{},mask:{},x:0,y:0,s:1,r:0,fx:1,fy:1,alpha:100,blend:'source-over',visible:true,locked:false,group:''})
 let d,n=0,z=1,ox=0,oy=0,tool='G-Pen',color='black',size=6,show=true,g,space=false,mode='',dirty=false,timer,serial=Promise.resolve(),rev=0,undo=[],redo=[],version=0,exporting=false
 const L=()=>d.layers[n],images=new Map(),pending=new Map(),files=new Map(),masked=new WeakMap()
@@ -205,24 +205,31 @@ async function encode(id){if(files.has(id))return files.get(id);let im=images.ge
 const saveWriter=uid();let saveSeq=0,saveRetry=2000,resend=false
 function save(){clearTimeout(timer);serial=serial.then(async()=>{if(!dirty)return;if(g){clearTimeout(timer);timer=setTimeout(save,650);return}let v=version,body=structuredClone(d),known=new Map();body.activeLayer=L().id;body.revision=rev;body.writer=saveWriter;body.seq=++saveSeq;body.files={}
 for(let l of [...body.layers,...(body.versions||[])])for(let map of [l.tiles,l.mask])for(let t of Object.values(map))if(t.id.includes('-')||resend&&images.has(t.id)){let id=t.id,obj=known.get(id)||await encode(id);known.set(id,obj);t.id=obj.hash;if(obj.url)body.files[obj.hash]=obj.url}
-rev=+(await (await post('/canvas',body)).text());for(let [id,obj] of known)files.set(id,{hash:obj.hash});saveRetry=2000;stuckFor=''
+rev=+(await (await post('/canvas',body)).text());for(let [id,obj] of known)files.set(id,{hash:obj.hash});saveRetry=2000;if(stuckFor==='readonly')$('recovery').close();stuckFor=''
 if(v===version){dirty=false;say('บันทึกแล้ว • '+rev)}}).catch(e=>{let [why,...bad]=(e.reason||'').split(' ');if(why==='revision')return say('บันทึกไม่ได้ • มีหน้าต่างอื่นบันทึกงานนี้แล้ว อย่าเพิ่งปิดหน้านี้')
 console.error(e)
 if(why==='tile'){resend=true;files.clear() // a picture file is gone: send every picture this page still holds
 let gone=bad.filter(id=>!images.has(id)&&holders(id).length);if(gone.length)return stuck(gone)} // it holds none of these: trying again cannot help
 clearTimeout(timer);timer=setTimeout(save,saveRetry);saveRetry=Math.min(30000,saveRetry*2)
+if(why==='readonly')return readonly(bad)
 say(why==='tile'?'บันทึกไม่ได้ • ไฟล์ภาพบางส่วนหาย กำลังส่งภาพให้ใหม่ อย่าเพิ่งปิดหน้านี้':why==='locked'?'บันทึกไม่ได้ชั่วคราว • ไฟล์งานถูกโปรแกรมอื่นใช้อยู่ จะลองบันทึกใหม่เอง อย่าเพิ่งปิดหน้านี้':why==='damaged'?'บันทึกไม่ได้ • ไฟล์งานและไฟล์สำรองเสีย อย่าเพิ่งปิดหน้านี้':'บันทึกไม่ได้ชั่วคราว • กำลังลองใหม่ อย่าเพิ่งปิดหน้านี้')});return serial}
 const holders=id=>[...d.layers,...(d.versions||[])].filter(l=>[l.tiles,l.mask].some(map=>Object.values(map).some(t=>t.id===id)))
 const uses=doc=>[...doc.layers,...(doc.versions||[])].flatMap(l=>[l.tiles,l.mask].flatMap(map=>Object.values(map).map(t=>t.id)))
 let stuckFor=''
+function readonly(names){say('บันทึกไม่ได้ อย่าเพิ่งปิดหน้านี้ • ไฟล์ '+names.join(' และ ')+' ถูกตั้งเป็น "อ่านอย่างเดียว" (Read-only) เอาออกแล้วโปรแกรมจะบันทึกให้เอง')
+if(g||stuckFor==='readonly')return;stuckFor='readonly'
+alert59('บันทึกไม่ได้ เพราะไฟล์ถูกตั้งเป็นอ่านอย่างเดียว','ไฟล์ '+names.join(' และ ')+' ใน Workspace\\v058\\project ถูกตั้งเป็น "อ่านอย่างเดียว" (Read-only) โปรแกรมจึงเขียนไม่ได้ ไฟล์เดิมไม่ได้ถูกแก้ วิธีแก้: คลิกขวาที่ไฟล์ เลือก Properties เอาเครื่องหมาย Read-only ออก แล้วกด OK โปรแกรมจะบันทึกให้เองภายใน 30 วินาที หรือกดบันทึกได้ทันที งานที่ยังไม่บันทึกอยู่ในหน้านี้เท่านั้น อย่าเพิ่งปิดจนกว่าจะขึ้นว่าบันทึกแล้ว')}
+// The name of a layer in a message: long ones are cut, and when two look the same their place in the list is added.
+const short=l=>l.name.length>40?l.name.slice(0,24)+'…'+l.name.slice(-12):l.name
+const called=l=>'"'+short(l)+'"'+(d.layers.filter(v=>short(v)===short(l)).length>1?' ชั้นที่ '+(d.layers.length-d.layers.indexOf(l))+' จากบน':'')
 // Only advise what really helps. ↶: an earlier step whose pictures are all held here or fine in the present work.
 // Deleting: only when no old version, which cannot be deleted, needs a lost picture as well.
-function stuck(ids){saveRetry=2000;let own=[...new Set(ids.flatMap(holders))],lost=own.filter(l=>d.layers.includes(l)),names=[...new Set(lost.map(l=>'"'+l.name+'"'))].join(', ')
+function stuck(ids){saveRetry=2000;let own=[...new Set(ids.flatMap(holders))],lost=own.filter(l=>d.layers.includes(l)),names=lost.map(called).join(', ')
 let fine=new Set(uses(d).filter(id=>!ids.includes(id))),step=undo.findLastIndex(v=>uses(v.d).every(id=>images.has(id)||fine.has(id))),ways=[]
 if(step>=0)ways.push('กด ↶ ย้อน '+(undo.length-step)+' ครั้ง')
 if(lost.length===own.length)ways.push((lost.length===d.layers.length?'เพิ่มเลเยอร์ใหม่ แล้ว':'')+(lost.some(l=>l.locked)?'ปลดล็อกและ':'')+'ลบเลเยอร์ '+names+' (ภาพของเลเยอร์นั้นจะหายทั้งเลเยอร์)')
-let todo=ways.length?ways.join(' หรือ')+' แล้วโปรแกรมจะบันทึกให้เอง':'ย้อนหรือลบเลเยอร์ในหน้านี้แก้ไม่ได้ ให้ผู้ดูแลกู้ไฟล์ภาพ แล้วกดบันทึก'
-say('บันทึกไม่ได้ • ไฟล์ภาพหาย '+todo+' อย่าเพิ่งปิดหน้านี้')
+let todo=ways.length?ways.join(' หรือ')+' แล้วโปรแกรมจะบันทึกให้เอง'+(step>=0?' (การย้อนจะย้อนงานที่ทำหลังจากจุดนั้นด้วย)':''):'ย้อนหรือลบเลเยอร์ในหน้านี้แก้ไม่ได้ ให้ผู้ดูแลกู้ไฟล์ภาพ แล้วกดบันทึก'
+say('บันทึกไม่ได้ อย่าเพิ่งปิดหน้านี้ • ไฟล์ภาพหาย '+todo)
 if(g||stuckFor===ids.join())return;stuckFor=ids.join()
 alert59('บันทึกไม่ได้ เพราะไฟล์ภาพหาย','ไฟล์ภาพ'+(names?'ของเลเยอร์ '+names:'')+(lost.length<own.length?(names?'และ':'')+'ในประวัติเวอร์ชัน':'')+' หายหรือเสีย และหน้านี้ไม่มีภาพนั้นเหลืออยู่ '+todo+' งานที่ยังไม่บันทึกอยู่ในหน้านี้เท่านั้น อย่าเพิ่งปิดจนกว่าจะขึ้นว่าบันทึกแล้ว')}
 on('save',save);window.onbeforeunload=e=>{if(dirty||g||busyAI){e.preventDefault();e.returnValue=true}}

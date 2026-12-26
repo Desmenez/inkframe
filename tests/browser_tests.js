@@ -371,6 +371,37 @@ test('T2.32 project locked at the start: the message closes by itself after the 
  try{await start();check($('recovery').open&&d===undefined,'setup: no message')}finally{await file('project.inkframe','unlock');if(!await until(()=>d,8000))d=keep}
  let open=!await until(()=>!$('recovery').open,1000);$('recovery').close();check(d!==keep,'not opened');check(!open,'message still open over the opened project')})
 
+test('T2.33 a long layer name: the status line stays on one line inside a 1024 px window, all of it can be read [W1]',async()=>{
+ let long='W'.repeat(140),body=document.body;await reset(layer('S'));edit(()=>d.layers.push(make({name:long,visible:false},x=>x.fillRect(100,100,66,51))));await save();await start();undo=[];redo=[]
+ let id=Object.values(d.layers[1].tiles)[0].id;edit(()=>{d.layers.pop();n=0});await save();await file(id+'.png','delete');$('undo').click();await save();check(dirty&&$('recovery').open,'setup: no warning')
+ let box=$('recovery'),text=box.textContent;check(!text.includes(long)&&/WWW…WWW/.test(text),'whole name in the message');check(box.scrollWidth<=box.clientWidth,'the message is wider than its window');alert59('x','W'.repeat(40));check(box.scrollWidth<=box.clientWidth,'a name of 40 letters is wider than the window');$('recoveryOk').click()
+ let foot=document.querySelector('body>footer');body.style.width='1024px';body.style.height='640px'
+ try{for(let t of [$('status').textContent,'ก'.repeat(400)]){say(t);let f=foot.getBoundingClientRect();check(Math.abs(f.width-1024)<1,'setup: '+f.width);check(foot.scrollWidth<=foot.clientWidth,'too wide by '+(foot.scrollWidth-foot.clientWidth))
+  for(let id of ['status','tool6','coords']){let r=$(id).getBoundingClientRect();check(r.width>20&&r.left>=f.left&&r.right<=f.right+.5&&r.height<24,id+' at '+[r.left,r.right,r.height].map(Math.round))}
+  check($('status').title===t,'the whole text is nowhere to be read')}}finally{body.style.width=body.style.height=''}
+ n=1;$('del').click();await save();check(!dirty,'cannot save afterwards')})
+test('T2.34 two layers of the same name: the message says which one to delete [W1]',async()=>{
+ await reset(layer('S'));edit(()=>d.layers.push(make({name:'Ghost',visible:false},x=>x.fillRect(100,100,66,52)),make({name:'Ghost'},x=>x.fillRect(100,100,20,20)),layer('top')));await save();await start()
+ let id=Object.values(d.layers[1].tiles)[0].id,now=()=>$('status').textContent;undo=[];redo=[];edit(()=>{d.layers.splice(1,1);n=0});await save();await file(id+'.png','delete');$('undo').click();await save()
+ let lost=d.layers.filter(l=>Object.values(l.tiles).some(t=>t.id===id));$('recoveryOk').click();check(dirty&&lost.length===1&&d.layers.length===4,'setup: '+now())
+ let place=/ลบเลเยอร์ "Ghost" ชั้นที่ (\d+) จากบน \(ภาพของเลเยอร์นั้นจะหาย/.exec(now());check(place,'which one? '+now());let row=$('list').children[place[1]-1];row.click();check(L()===lost[0],'the message points to another layer: '+place[1])
+ $('up').click();await save();place=/ชั้นที่ (\d+) จากบน/.exec(now());check(d.layers[d.layers.length-place?.[1]]===lost[0],'after moving it: '+now())
+ $('del').click();check(await until(()=>!dirty,4000),'the advice does not help: '+now())})
+test('T2.35 undo is advised together with the warning that later work goes back too [W1]',async()=>{
+ await reset(layer('S'));edit(()=>d.layers.push(make({name:'Ghost',visible:false},x=>x.fillRect(100,100,66,53))));await save();await start();let id=Object.values(d.layers[1].tiles)[0].id
+ edit(()=>{d.layers.pop();n=0});await save();await file(id+'.png','delete');$('undo').click();await save();let all=()=>[$('recovery').textContent,$('status').textContent]
+ for(let t of all())check(/ย้อน 1 ครั้ง/.test(t)&&/ย้อนงานที่ทำหลังจากจุดนั้นด้วย/.test(t),'message: '+t);$('recoveryOk').click();n=1;$('del').click();check(await until(()=>!dirty,4000),'cannot save afterwards')
+ await ghost(54);for(let t of all())check(!/ย้อน/.test(t),'undo does not help here: '+t);$('recoveryOk').click();n=1;$('del').click();check(await until(()=>!dirty,4000),'cannot save afterwards')})
+test('T2.37 read-only project: the reason is told, the drawing stays and is saved by itself after the release [S4]',async()=>{
+ await reset(layer('S'));edit(()=>L().name='S2');await save();let box=$('recovery')
+ for(let f of ['project.inkframe','project.bak']){await file(f,'readonly')
+  try{stroke();await save();let t=$('status').textContent;for(let v of [t,box.textContent])check(v.includes(f)&&/อ่านอย่างเดียว/.test(v)&&/อย่าเพิ่งปิด/.test(v)&&!/ถูกโปรแกรมอื่นใช้อยู่|เสีย/.test(v),'message: '+v);check(dirty&&box.open,'not told')
+   check((await (await realFetch('/canvas')).json()).layers[0].name==='S2','cannot be opened');$('recoveryOk').click();await save();check(!box.open,'the same warning opens again')
+  }finally{await file(f,'writable')}
+  check(await until(()=>!dirty,9000),'not saved by itself: '+$('status').textContent);check(Object.keys((await server()).layers[0].tiles).length,'saved project lacks the drawing')}
+ await file('project.inkframe','readonly');try{stroke();await save();check(box.open,'no warning the second time')}finally{await file('project.inkframe','writable')}
+ check(await until(()=>!dirty,9000)&&!box.open,'the message stays open after saving');box.close()})
+
 // ---------- T3 AI values ----------
 // every value differs from both presets, otherwise a value that is not restored would go unnoticed
 const tuned={mix58:.4,ink58:60,cfg58:8,steps58:20,weight58:.5,sk:.3,neg57:'my own negative'}

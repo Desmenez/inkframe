@@ -1,5 +1,5 @@
 """Server side of T2, T3 and T5. Started by run.py inside a disposable copy."""
-import contextlib, io, json, msvcrt, re, sys, threading, traceback, urllib.error, urllib.request
+import contextlib, io, json, msvcrt, re, sys, threading, traceback, urllib.error, urllib.request, stat
 from pathlib import Path
 sys.dont_write_bytecode = True
 here = Path(__file__).resolve().parent
@@ -202,6 +202,32 @@ def _():
                 check(code == 200, f'{label}: {code} although the lock ended at wait {tries}')
                 check(len(waits) == tries and .05 <= sum(waits) <= 2, f'{label}: waits {waits}')
     finally: s.time.sleep = sleep
+
+
+@test('T2.36 read-only main file or .bak: told as such, nothing written, saved after the release [S4]')
+def _():
+    bak = s.doc.with_suffix('.bak')
+    for label, fixed in (('main', [s.doc]), ('.bak', [bak]), ('both', [s.doc, bak])):
+        saved('one', 'two')
+        was, png = files('*'), s.encode(s.Image.new('L', (8, 8), 7))
+        new = dict(doc('page', 2, {'0,0': dict(id=s.hashlib.sha256(s.base64.b64decode(png.split(',')[1])).hexdigest(), box=[0, 0, 8, 8])}), writer='A', seq=1)
+        new['files'] = {new['layers'][0]['tiles']['0,0']['id']: png}
+        for f in fixed: f.chmod(stat.S_IREAD)
+        try:
+            check(opened()['layers'][0]['name'] == 'two', f'{label}: cannot be opened')
+            for _ in range(3): says(' '.join(['readonly', *(f.name for f in fixed)]), http('/canvas', new), label)
+            check(files('*') == was, f'{label}: a file changed')
+            says('revision', http('/canvas', doc('other tab', 1)), f'{label}: old tab')
+        finally:
+            for f in fixed: f.chmod(stat.S_IWRITE)
+        check(http('/canvas', new)[0] == 200 and opened()['layers'][0]['name'] == 'page', f'{label}: cannot save after the release')
+        check(json.loads(bak.read_bytes())['layers'][0]['name'] == 'two', f'{label}: .bak is not the state before')
+    saved('one', 'two')                            # a read-only file that saving does not touch must not stop it
+    s.doc.write_bytes(b'{oops')
+    bak.chmod(stat.S_IREAD)
+    try: check(http('/canvas', doc('page', 1))[0] == 200, 'work after a recovery refused')
+    finally: bak.chmod(stat.S_IWRITE)
+    check(opened()['layers'][0]['name'] == 'page', 'not saved')
 
 
 @test('T2.23 a lock that starts during a save leaves a good main file and a good .bak [S3]')
