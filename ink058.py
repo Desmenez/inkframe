@@ -6,7 +6,7 @@ code=Path(__file__).resolve().parent
 os.chdir(code)
 root=code.parent/'Workspace'
 if not (root/'library').is_dir():raise RuntimeError('Missing Workspace')
-old=Path('E:/INKFRAME')
+old=code.parent/'Engine'
 comfy=old/'ComfyUI'
 project=root/'episode058.json'
 def api(path,data=None):

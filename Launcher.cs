@@ -30,7 +30,7 @@ class Ink {
  Marshal.WriteInt32(mem,16,0x2000);
  if(!SetInformationJobObject(job,9,mem,144))throw new Exception("Cannot initialize process group");
  Marshal.FreeHGlobal(mem);
- var info=new ProcessStartInfo(@"E:\INKFRAME\.venv\Scripts\python.exe","ink058.py --test"){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true};
+ var info=new ProcessStartInfo(@"E:\INKFRAME-Studio\Engine\.venv\Scripts\python.exe","ink058.py --test"){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true};
  var p=Process.Start(info);
  if(!AssignProcessToJobObject(job,p.Handle)){p.Kill();throw new Exception("Cannot manage background process");}
  p.ErrorDataReceived+=(s,e)=>{if(e.Data!=null)try{File.AppendAllText(@"E:\INKFRAME-Studio\Workspace\v058-launcher.log",e.Data+Environment.NewLine);}catch{}};

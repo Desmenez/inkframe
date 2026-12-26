@@ -11,7 +11,7 @@
 |---|---|
 | `E:\INKFRAME-Studio\Dev` | โค้ดทั้งหมด อยู่ใน Git |
 | `E:\INKFRAME-Studio\Workspace` | งานวาด ประวัติ และคลังภาพของผู้ใช้ ไม่อยู่ใน Git |
-| `E:\INKFRAME` | Python, ComfyUI และโมเดล |
+| `E:\INKFRAME-Studio\Engine` | Python, ComfyUI และโมเดล |
 
 อย่าย้ายหรือเปลี่ยนชื่อสามโฟลเดอร์นี้ โค้ดอ้างที่อยู่ตรง ๆ
 
@@ -27,7 +27,7 @@
 | `v058/index.html` | **ไฟล์ที่ถูกสร้าง ห้ามแก้ตรง** สร้างด้วย `src/build.py` |
 
 ## ห้าม
-- แก้หรือลบอะไรใน `Workspace` และ `E:\INKFRAME`
+- แก้หรือลบอะไรใน `Workspace` และ `E:\INKFRAME-Studio\Engine`
 - ใส่งานวาด ประวัติ คลังภาพ โมเดล รหัสผ่าน หรือข้อมูลส่วนตัวใน Git **repo นี้เป็น Public ใครก็อ่านได้**
 - push นอกจากผู้ใช้สั่งในรอบนั้น และห้าม force push
 - เปลี่ยน engine ทั้งระบบ
@@ -37,8 +37,8 @@
 2. ใส่ชื่อและไฟล์ที่จะแก้ แล้วทำทีละเรื่อง
 3. ปิด INKFRAME แล้วสร้างและทดสอบ
    ```powershell
-   E:\INKFRAME\.venv\Scripts\python.exe -B E:\INKFRAME-Studio\Dev\src\build.py
-   E:\INKFRAME\.venv\Scripts\python.exe -B E:\INKFRAME-Studio\Dev\tests\run.py
+   E:\INKFRAME-Studio\Engine\.venv\Scripts\python.exe -B E:\INKFRAME-Studio\Dev\src\build.py
+   E:\INKFRAME-Studio\Engine\.venv\Scripts\python.exe -B E:\INKFRAME-Studio\Dev\tests\run.py
    ```
    ต้องได้ `NEW PROBLEMS 0` ชุดทดสอบใช้สำเนาชั่วคราวและ GPU จำลอง ไม่แตะ `Workspace`
 4. ลบชื่อออก เพิ่มบันทึกหนึ่งบรรทัด แล้ว commit หนึ่งเรื่องต่อหนึ่งครั้ง
