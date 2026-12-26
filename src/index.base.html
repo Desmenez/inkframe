@@ -517,7 +517,7 @@ let merged=canvas(),x=ctx(merged);x.globalAlpha=fade;x.drawImage(composite(src,k
 put(out.tiles,key,merged,ct.box.map((q,k)=>(k<2?Math.min:Math.max)(q,t.box[k])))
 }
 // Drawn in the order of the sketch, the seams between the tiles of a turned layer look the same too.
-if(fade<1)out.tiles=Object.fromEntries(Object.keys({...src.tiles,...out.tiles}).map(k=>[k,out.tiles[k]]))}
+out.tiles=Object.fromEntries(Object.keys({...src.tiles,...out.tiles}).map(k=>[k,out.tiles[k]]))}
 let savedAsset=await autoAsset(out);candidate=out;lockAI(true);paint();showAI(savedAsset+warning+'ภาพตัวอย่าง • ยังไม่วาง');$('review').scrollIntoView({block:'nearest'})
 }catch(e){lockAI(false);showAI(e.message==='/generate'?'เจนไม่ได้ • รอ AI พร้อมแล้วลองใหม่':e.message==='/cut'?'แยกตัวละครไม่ได้':e.message)}
 }
