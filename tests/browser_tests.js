@@ -190,6 +190,15 @@ test('T1.22 things dropped on the layer list move no layer, dragging a layer sti
  drag(2,0);check(d.layers.map(l=>l.name).join('')==='BCA'&&L().name==='A','from bottom to top: '+d.layers.map(l=>l.name));drag(0,1);check(d.layers.map(l=>l.name).join('')==='BAC','one down: '+d.layers.map(l=>l.name))
  $('undo').click();$('undo').click();check(d.layers.map(l=>l.name).join('')==='ABC','undo')})
 
+test('T1.23 a click with Move changes nothing and keeps Redo, a drag is one step [M1]',async()=>{
+ await reset(make({x:50,y:400},F));edit(()=>L().name='next');$('undo').click();await save();choose('Move');let was=JSON.stringify(d),v=version,up=q=>{fire('pointerup',q);fire('lostpointercapture',q)}
+ for(let still of [false,true]){fire('pointerdown',{x:400,y:400});if(still)fire('pointermove',{x:400,y:400});up({x:400,y:400})
+  check(redo.length===1&&!undo.length,'Redo is gone after a click');check(!dirty&&version===v&&JSON.stringify(d)===was,'a click counts as a change');check(!g,'the gesture did not end')}
+ $('redo').click();check(L().name==='next','Redo does nothing');$('undo').click();await save()
+ let x=L().x,y=L().y;fire('pointerdown',{x:400,y:400});fire('pointermove',{x:430,y:400});fire('pointermove',{x:430,y:460});up({x:430,y:460})
+ check(Math.abs(L().x-x-30/z)<1e-6&&Math.abs(L().y-y-60/z)<1e-6,'moved to '+[L().x,L().y]);check(undo.length===1&&!redo.length&&dirty,'a drag must be one step: '+undo.length)
+ $('undo').click();check(L().x===x&&L().y===y,'undo');$('redo').click();check(L().y>y,'redo');await save();check((await server()).layers[0].y===L().y,'not saved');choose('G-Pen')})
+
 // ---------- T2 saving ----------
 const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}
 const fire=(type,p,o={})=>C.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'mouse',button:0,buttons:1,...at(p),...o}))

@@ -765,7 +765,7 @@ if(!pan&&(l.locked||!l.visible))return say('เลือกชั้นที่
 if(!pan&&tool!=='Move'){let missing=[...Object.values(l.tiles),...Object.values(l.mask)].filter(t=>!images.has(t.id));if(missing.length){say('กำลังโหลดชั้นนี้');Promise.all(missing.map(t=>fetchTile(t.id))).then(()=>say('พร้อมวาด'));return}}
 if(!pan&&tool==='Fill')return region54([local(l,p)],true)
 let text=!pan&&tool==='Text'?prompt('ข้อความ'):'';if(!pan&&tool==='Text'&&!text)return
-if(!pan&&tool!=='Lasso')mark()
+if(!pan&&!['Lasso','Move'].includes(tool))mark()
 g={id:e.pointerId,pan,x:e.offsetX,y:e.offsetY,prev:local(l,p),path:[local(l,p)],written:new Set(),text,group:e.shiftKey&&l.group,filtered:p,force:pressure(e)}
 if(text){draw(p,1);g=null;finish();return}
 C.setPointerCapture(e.pointerId)
@@ -777,7 +777,8 @@ if(g?.ink&&g.id===e.pointerId){let pts=e.getCoalescedEvents?.();for(let ev of pt
 if(!g){hover54=point(e);schedule();return}
 if(g.id!==e.pointerId)return;let dx=e.offsetX-g.x,dy=e.offsetY-g.y
 if(g.pan){ox+=dx;oy+=dy}
-else if(tool==='Move'){for(let l of d.layers)if(!l.locked&&(l===L()||g.group&&g.group===l.group)){l.x+=dx/z;l.y+=dy/z}}
+else if(tool==='Move'){if(!dx&&!dy)return;if(!g.moved){mark();g.moved=true} // a click alone is no change: it keeps Redo
+for(let l of d.layers)if(!l.locked&&(l===L()||g.group&&g.group===l.group)){l.x+=dx/z;l.y+=dy/z}}
 else if(tool==='Lasso'||shapes.includes(tool)){if(tool==='Lasso')g.path.push(local(L(),point(e)));preview54(e);return}
 else{let raw=point(e),k=+$('smooth').value/100
 g.filtered={x:g.filtered.x*k+raw.x*(1-k),y:g.filtered.y*k+raw.y*(1-k)}
@@ -788,7 +789,7 @@ C.onpointerup=e=>{if(gesture55){gesture55=null;return}if(g?.ink&&g.id===e.pointe
 if(tool==='Lasso'){let path=g.path;g=null;paint();if(path.length>=3)region54(path,false);return}
 if(shapes.includes(tool)){let b=shapeEnd(e);draw(world(L(),b.x,b.y),1)}
 else if(!['Move','Ink Splash'].includes(tool))draw(point(e),g.force)}
-C.onlostpointercapture=()=>{gesture55=null;if(!g)return;penRender();let pan=g.pan||tool==='Lasso';g=null;if(!pan)finish();else paint()}
+C.onlostpointercapture=()=>{gesture55=null;if(!g)return;penRender();let pan=g.pan||tool==='Lasso'||tool==='Move'&&!g.moved;g=null;if(!pan)finish();else paint()}
 
 
 function ribbon(x,line,diam,a,start=0,end=line.length){
