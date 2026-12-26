@@ -384,6 +384,29 @@ def _():
     check(sum(pose(p).getpixel(tuple(POINTS[7]))) > 200, 'other joints lost')
 
 
+@test('T5.11 pose map: every joint hidden, one joint left, all joints on one pixel, 0.5 px apart [P1]')
+def _():
+    n = len(s.graphs)
+    s.generate(payload(pose=.8, points=[None] * 18))
+    check(len(s.graphs) == n + 1, 'no graph without joints')
+    one = pose([None] * 4 + [[200, 300]] + [None] * 13)
+    check(one.getbbox() == (195, 295, 206, 306), f'one joint drawn at {one.getbbox()}')
+    check(pose([[200, 300]] * 18).getbbox() == (195, 295, 206, 306), 'joints on one pixel')
+    p = [list(v) for v in POINTS]; p[3] = [p[2][0] + .5, p[2][1]]
+    check(sum(pose(p).getpixel(tuple(POINTS[7]))) > 200, 'other joints lost')
+
+
+@test('T5.12 pose map: hiding a joint removes only that joint and its bones [P1]')
+def _():
+    from PIL import ImageChops
+    whole = pose(POINTS)
+    for i, ends in {4: (3, 4), 7: (6, 7)}.items():
+        p = [list(v) for v in POINTS]; p[i] = None
+        x0, y0, x1, y1 = ImageChops.difference(whole, pose(p)).getbbox()
+        a, b = (POINTS[k] for k in ends)
+        check(x0 >= min(a[0], b[0]) - 7 and y0 >= min(a[1], b[1]) - 7 and x1 <= max(a[0], b[0]) + 8 and y1 <= max(a[1], b[1]) + 8, f'joint {i}: other bones changed')
+
+
 @test('T5.6 pose:0 graphs equal V0.5.8')
 def _():
     white, mask = boxes.png(s, (640, 640)), Image.new('L', (704, 1344))

@@ -91,9 +91,15 @@ def extend(g,p,im):
         edges=[(1,2),(1,5),(2,3),(3,4),(5,6),(6,7),(1,8),(8,9),(9,10),(1,11),(11,12),(12,13),(1,0),(0,14),(14,16),(0,15),(15,17)]
         colors=[(255,0,0),(255,85,0),(255,170,0),(255,255,0),(170,255,0),(85,255,0),(0,255,0),(0,255,85),(0,255,170),(0,255,255),(0,170,255),(0,85,255),(0,0,255),(85,0,255),(170,0,255),(255,0,255),(255,0,170),(255,0,85)]
         for (i,j),c in zip(edges,colors):
-         x,y=pts[i];u,v=pts[j]
-         draw.polygon([((x+u)/2+(x-u)/2*math.cos(t*.1)+6*math.sin(t*.1)*(v-y)/math.hypot(x-u,y-v),(y+v)/2+(y-v)/2*math.cos(t*.1)+6*math.sin(t*.1)*(x-u)/math.hypot(x-u,y-v)) for t in range(63)],fill=tuple(int(n*.6) for n in c))
-        for (x,y),c in zip(pts,colors):draw.ellipse((x-5,y-5,x+5,y+5),fill=c)
+         # A hidden joint is null. Two joints on (almost) the same pixel have no bone between them.
+         if pts[i] is None or pts[j] is None:continue
+         x,y=pts[i];u,v=pts[j];length=math.hypot(x-u,y-v)
+         if length<1:continue
+         draw.polygon([((x+u)/2+(x-u)/2*math.cos(t*.1)+6*math.sin(t*.1)*(v-y)/length,(y+v)/2+(y-v)/2*math.cos(t*.1)+6*math.sin(t*.1)*(x-u)/length) for t in range(63)],fill=tuple(int(n*.6) for n in c))
+        for pt,c in zip(pts,colors):
+         if pt is None:continue
+         x,y=pt
+         draw.ellipse((x-5,y-5,x+5,y+5),fill=c)
         g['16']=n('LoadImage',image=save(pose))
         g['17']=n('ControlNetLoader',control_net_name='control-lora-openposeXL2-rank256.safetensors')
         g['18']=n('ControlNetApplyAdvanced',positive=['6',0],negative=['6',1],control_net=['17',0],image=['16',0],strength=p['pose'],start_percent=0,end_percent=.84)
