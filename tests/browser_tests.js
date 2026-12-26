@@ -336,6 +336,55 @@ for(let name of ['plain','flip X','rotate 30','rotate+flip+scale'])test('T1.36 a
  await save();check(!dirty,'not saved');images.clear();await start();check(d.layers.length===3&&d.layers[2].blend==='multiply'&&d.layers[2].alpha===100,'reopened as '+d.layers[2]?.blend);await same(d.layers,'reopened',64) // the browser smooths the edges of a turned picture a little differently once it is loaded from its file, also for the sketch itself
  check(d.versions.map(v=>v.blend).join()==='multiply,multiply','old versions '+d.versions.map(v=>v.blend))})
 
+// a faint sketch: the opacity goes into the pixels outside the region, and the AI picture inside is not faint
+const fullShot=async ls=>{let c=canvas(1600,3000),a=[ctx(c),1600,3000,1,0,0,ls];await Promise.all(render(...a));render(...a);return ctx(c).getImageData(0,0,1600,3000).data}
+// the largest difference on the page, at full size, more than 2 px away from the edge of the region
+const farOff=(l,a,b,f=frame)=>{let c=canvas(1600,3000),x=ctx(c);[[f.x,f.y],[f.r,f.y],[f.r,f.b],[f.x,f.b]].forEach((v,i)=>{let q=world(l,...v);x[i?'lineTo':'moveTo'](q.x,q.y)});x.closePath();x.fill();x.lineWidth=4;x.stroke()
+ let m=x.getImageData(0,0,1600,3000).data,k=0;for(let i=0;i<a.length;i+=4)if(!m[i+3])for(let v=0;v<3;v++)k=Math.max(k,Math.abs(a[i+v]-b[i+v]));return k}
+// up to the very edge of the region: the stored pixels outside are the sketch times its opacity, those inside are fully opaque
+const stored=(src,c,fade,f=frame)=>{let out=0,holes=0;for(let k in src.tiles){let [i,j]=k.split(',').map(Number),a=pixels(composite(src,k)),b=pixels(composite(c,k))
+ for(let q=0;q<T*T;q++){let u=i*T+q%T,v=j*T+(q/T|0),p=q*4;if(u>=f.x&&u<f.r&&v>=f.y&&v<f.b){if(b[p+3]<255)holes++;continue}
+  out=Math.max(out,Math.abs(b[p+3]-a[p+3]*fade));for(let n=0;n<3;n++)out=Math.max(out,Math.abs(b[p+n]*b[p+3]-a[p+n]*a[p+3]*fade)/255)}}return {out,holes}}
+const sum=l=>JSON.stringify(Object.keys(l.tiles).sort().map(k=>[k,...[l.tiles[k],l.mask[k]].map(t=>t&&pixels(images.get(t.id)).reduce((a,v)=>(a*31+v)|0,7))]))
+// a sketch with opacity 100%: its result keeps the order of tiles it always had, which shows on the seams of a turned layer; compared without that
+const inOrder=(l,c)=>({...c,tiles:Object.fromEntries(Object.keys(l.tiles).map(k=>[k,c.tiles[k]]))})
+const soft=x=>{F(x);x.fillStyle='rgba(200,60,20,.5)';x.fillRect(560,420,150,400);let g=x.createLinearGradient(200,0,1000,0);g.addColorStop(0,'rgba(20,60,200,0)');g.addColorStop(1,'rgba(20,60,200,1)');x.fillStyle=g;x.fillRect(200,1050,800,200)}
+const paperSoft=x=>{x.fillStyle='white';x.fillRect(150,150,1200,1200);x.fillStyle='black';soft(x)}
+const mask2=l=>{mask(l);let c=canvas(),x=ctx(c);x.fillRect(300,0,60,80);x.globalAlpha=.5;x.fillRect(360,0,152,250);put(l.mask,'0,1',c,[300,0,512,250]);return l}
+const poses={...pose,moved:{x:-33,y:317}}
+for(let name of ['plain','moved','flip X','rotate 30','rotate+flip+scale'])test('T1.37 a chosen region of a faint sketch: the page outside the region stays as faint: '+name+' [A7]',async()=>{
+ // 8 bit rounding: 1 of 255, and up to 3 on single px of the seams between tiles of a turned layer
+ let limit=poses[name].r?3:1;for(let [art,paint] of [['clear',soft],['paper',paperSoft]])for(let blend of ['source-over','multiply'])for(let masked of [false,true]){
+  let l=make({...poses[name],blend,alpha:37},paint),src=await onGrey(masked?mask2(l):l),at=[art,blend,masked?'mask':'no mask'].join(' ')+': ';edit(()=>d.layers[0].s=2);await save()
+  let was=freeze(src),ink=sum(src),page=await fullShot(d.layers),same=async(ls,what,want=page)=>{let k=farOff(src,want,await fullShot(ls));check(k<=limit,at+what+': the page changed by '+k)}
+  region57={...frame,id:src.id};let c=await run({crop:'manual'});await same(displayLayers(),'preview');check(c.blend===blend&&c.alpha===100,at+'preview '+c.blend+' '+c.alpha)
+  let s=stored(src,c,.37);check(s.out<=1.5,at+'stored pixels outside the region are off by '+s.out);check(!s.holes,at+s.holes+' px of the AI picture are not opaque')
+  await accept();await same(d.layers,'accepted');check(freeze(d.layers[1])===was&&sum(src)===ink,at+'the sketch changed')
+  $('undo').click();check(freeze(L())===was&&!farOff(src,page,await fullShot(d.layers)),at+'undo');$('redo').click();await same(d.layers,'redo')
+  await save();check(!dirty,at+'not saved');images.clear();await start();let [below,sketch,result]=d.layers;check(d.layers.length===3&&result.blend===blend&&result.alpha===100&&sketch.alpha===37&&sketch.blend===blend,at+'reopened as '+result?.blend+' '+result?.alpha)
+  await same(d.layers,'reopened',await fullShot([below,{...sketch,visible:true}])) // both read from their files
+  await same([below,{...sketch,visible:true}],'sketch reopened')
+  check(d.versions.map(v=>v.alpha).join()==='37,100'&&JSON.stringify(d.versions[0].tiles)===JSON.stringify(sketch.tiles),at+'old versions '+d.versions.map(v=>v.alpha))
+ }})
+test('T1.38 a region of a very faint sketch, and of one with opacity 100% [A7]',async()=>{
+ for(let alpha of [1,2,5,99,100])for(let blend of ['source-over','multiply'])for(let paint of [soft,paperSoft])for(let f of [frame,{x:512,y:512,r:1024,b:1024}]){
+  let at=[alpha,blend,paint===soft?'clear':'paper',f===frame?'':'on tile edges'].join(' ')+': ',src=await onGrey(mask2(make({...poses['rotate 30'],blend,alpha},paint)));edit(()=>d.layers[0].s=2)
+  let page=await fullShot(d.layers);region57={...f,id:src.id};let c=await run({crop:'manual'}),k=farOff(src,page,await fullShot(alpha<100?displayLayers():[d.layers[0],inOrder(src,c)]),f),s=stored(src,c,alpha/100,f)
+  check(k<=2,at+'the page changed by '+k);check(s.out<=1.5,at+'stored pixels are off by '+s.out);check(!s.holes,at+s.holes+' px of the AI picture are not opaque');check(c.alpha===100,at+'opacity '+c.alpha)
+  if(alpha===100)check(['0,0','2,2'].every(k=>JSON.stringify(c.tiles[k])===JSON.stringify(src.tiles[k])),at+'tiles outside the region were made anew');$('cancelAI').click()}})
+test('T1.39 a region of the result does not fade again; cutting, repairing and the other areas are as before, and the AI gets the same picture [A7]',async()=>{
+ let region=(f=frame)=>region57={...f,id:L().id},next={x:640,y:860,r:820,b:1100},sentFor={}
+ for(let alpha of [100,37])for(let name of ['plain','rotate+flip+scale'])for(let crop of ['manual','all','smart']){
+  let src=await onGrey(make({...pose[name],alpha},soft));region();let c=await run({crop}),q=JSON.stringify(last('/generate'));sentFor[name+crop]??=q;check(sentFor[name+crop]===q,name+' '+crop+': the AI got something else from a faint sketch')
+  if(crop!=='manual'){check(c.alpha===100&&c.blend==='source-over',crop+' '+c.alpha+c.blend);let want=await shot([{...src,alpha:100}]),k=differ(want,await shot([c]));check(!k,crop+': '+k+' px differ from a full drawing')}$('cancelAI').click()}
+ for(let name of ['plain','rotate+flip+scale']){
+  await onGrey(mask2(make({...pose[name],alpha:37},soft)));edit(()=>d.layers[0].s=2);region();await run({crop:'manual'});await accept();let first=L(),was=sum(first),page=await fullShot(d.layers)
+  region(next);let c=await run({crop:'manual'}),k=farOff(first,page,await fullShot([d.layers[0],inOrder(first,c)]),next),s=stored(first,c,1,next);check(k<=2&&s.out<=1&&!s.holes,name+': the second picture faded again: '+k+', '+s.out);check(c.tiles['0,0'].id===first.tiles['0,0'].id,'an untouched tile was made anew')
+  await accept();check(sum(first)===was,'the first picture changed')
+  for(let crop of ['manual','all']){let src=await onGrey(mask2(make({...pose[name],alpha:37},soft))),page=await fullShot(d.layers);region();c=await run({kind:'cut',crop});check(c.alpha===37,'cut '+c.alpha)
+   if(crop==='manual'){let k=farOff(src,page,await fullShot(displayLayers())),s=stored(src,c,1);check(k<=2&&s.out<=1,name+' cut: outside the region '+k+', '+s.out);check(c.tiles['0,0'].id===src.tiles['0,0'].id,'cut: an untouched tile was made anew')}$('cancelAI').click()}
+  let src=await onGrey(make({...pose[name],alpha:37},soft));c=await repair([{x:320,y:500},{x:340,y:620}]);check(c.alpha===37&&c.tiles['1,1'].id===src.tiles['1,1'].id,'repair '+c.alpha);$('cancelAI').click();$('exitMask').click()}})
+
 // ---------- T2 saving ----------
 const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}
 const fire=(type,p,o={})=>C.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'mouse',button:0,buttons:1,...at(p),...o}))

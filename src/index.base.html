@@ -501,19 +501,23 @@ let im=new Image();im.src=result;await im.decode()
 // The result is placed in document coordinates. Only a chosen region goes back into the layer's own coordinates, so the rest of the drawing keeps its pixels.
 let place={};if(turned){let q=home(src).multiply(m.inverse());place={x:0,y:0,s:k,r:0,fx:1,fy:1,home:[q.a,q.b,q.c,q.d,q.e,q.f]}}
 if(turned&&$('crop57').value==='manual'){let c=canvas(area.r-area.x,area.b-area.y),x=ctx(c),q=m.inverse();x.translate(-area.x,-area.y);x.transform(q.a,q.b,q.c,q.d,q.e,q.f);x.drawImage(im,b.x,b.y);im=c;b=area;w=c.width;h=c.height;place={}}
-// The AI drew a new picture: a faint sketch does not make it faint, and it is Normal. With a chosen region the result also holds the rest of the sketch: it keeps the blend mode of the sketch, so the page outside the region looks the same. Cutting the background keeps the user's own drawing, so it keeps its opacity and blend mode.
+// The AI drew a new picture: a faint sketch does not make it faint, and it is Normal. With a chosen region the result also holds the rest of the sketch: it keeps the blend mode of the sketch, and the opacity of the sketch goes into the pixels outside the region (fade), so the page there looks the same. Cutting the background keeps the user's own drawing, so it keeps its opacity and blend mode.
 let out={...src,...place,alpha:kind==='cut'?src.alpha:100,blend:kind==='cut'||$('crop57').value==='manual'?src.blend:'source-over',id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id,instruction:undefined,repairSeed:undefined,denoise:undefined} // a new picture has no repair values
 for(let i=Math.floor(b.x/T);i<Math.ceil(b.r/T);i++)for(let j=Math.floor(b.y/T);j<Math.ceil(b.b/T);j++){
 let c=canvas(),u=b.x-i*T,v=b.y-j*T;ctx(c).drawImage(im,u,v)
 put(out.tiles,[i,j],c,[Math.max(0,u),Math.max(0,v),Math.min(T,u+w),Math.min(T,v+h)])}
-if($('crop57').value==='manual'){
+if($('crop57').value==='manual'){let fade=src.alpha/out.alpha
 for(let [key,t] of Object.entries(src.tiles)){
-if(!out.tiles[key]){out.tiles[key]=structuredClone(t);if(src.mask[key])out.mask[key]=structuredClone(src.mask[key]);continue}
+if(!out.tiles[key]){out.tiles[key]=structuredClone(t);if(src.mask[key])out.mask[key]=structuredClone(src.mask[key])
+if(fade<1){await fetchTile(t.id);let c=canvas(),x=ctx(c);x.globalAlpha=fade;x.drawImage(images.get(t.id),0,0);put(out.tiles,key,c,structuredClone(t.box))}
+continue}
 let [i,j]=key.split(',').map(Number),u=b.x-i*T,v=b.y-j*T,ct=out.tiles[key]
 await fetchTile(t.id);if(src.mask[key])await fetchTile(src.mask[key].id)
-let merged=canvas(),x=ctx(merged);x.drawImage(composite(src,key),0,0);x.clearRect(u,v,w,h);x.drawImage(images.get(ct.id),0,0)
+let merged=canvas(),x=ctx(merged);x.globalAlpha=fade;x.drawImage(composite(src,key),0,0);x.globalAlpha=1;x.clearRect(u,v,w,h);x.drawImage(images.get(ct.id),0,0)
 put(out.tiles,key,merged,ct.box.map((q,k)=>(k<2?Math.min:Math.max)(q,t.box[k])))
-}}
+}
+// Drawn in the order of the sketch, the seams between the tiles of a turned layer look the same too.
+if(fade<1)out.tiles=Object.fromEntries(Object.keys({...src.tiles,...out.tiles}).map(k=>[k,out.tiles[k]]))}
 let savedAsset=await autoAsset(out);candidate=out;lockAI(true);paint();showAI(savedAsset+warning+'ภาพตัวอย่าง • ยังไม่วาง');$('review').scrollIntoView({block:'nearest'})
 }catch(e){lockAI(false);showAI(e.message==='/generate'?'เจนไม่ได้ • รอ AI พร้อมแล้วลองใหม่':e.message==='/cut'?'แยกตัวละครไม่ได้':e.message)}
 }
