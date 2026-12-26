@@ -5,7 +5,7 @@
 ## วิธีรัน
 
 ```powershell
-E:\INKFRAME\.venv\Scripts\python.exe -B E:\INKFRAME-Studio\Dev\tests\run.py
+E:\INKFRAME-Studio\Engine\.venv\Scripts\python.exe -B E:\INKFRAME-Studio\Dev\tests\run.py
 ```
 
 | ตัวเลือก | ใช้เมื่อ |
