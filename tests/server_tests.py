@@ -316,6 +316,27 @@ def _():
         finally: f.unlink()
 
 
+@test('T5.8 every kind of bad history record is skipped and its file is kept')
+def _():
+    full = json.loads(next(iter(s.history.glob('*.json'))).read_bytes())
+    good = [a['id'] for a in s.listing()]
+    bad = {'empty': b'', 'zeros': bytes(50), 'cut': json.dumps(full).encode()[:200], 'list': b'[]', 'null': b'null', 'number': b'7', 'latin': b'{"id":"\xff"}',
+           'badid': json.dumps(dict(full, id=None)).encode()}
+    bad.update({'no' + k: json.dumps({a: b for a, b in full.items() if a != k}).encode() for k in ('id', 'date', 'seed', 'strength', 'model', 'thumb', 'ink')})
+    paths = {s.history / f'bad_{k}.json': v for k, v in bad.items()}
+    odd = s.history / 'odd.json'                    # complete, but the date has another type: still listed
+    try:
+        for f, raw in paths.items(): f.write_bytes(raw)
+        odd.write_text(json.dumps(dict(full, id='odd', date=20260101)))
+        code, body = http('/history')
+        check(code == 200, f'GET /history -> {code}')
+        got = sorted(a['id'] for a in json.loads(body))
+        check(got == sorted(good + ['odd']), f'listed {got}')
+        check(all(f.read_bytes() == raw for f, raw in paths.items()), 'a bad file was changed')
+    finally:
+        for f in [*paths, odd]: f.unlink(missing_ok=True)
+
+
 @test('T5.2 missing tile gives an HTTP error, server stays up')
 def _():
     check(http('/tile/' + 'b' * 64)[0] >= 400, 'missing tile returned success')

@@ -39,9 +39,13 @@ def record(p,src,stamp=None,key=None):
 def listing():
     arr=[]
     for f in history.glob('*.json'):
-        a=json.loads(f.read_bytes())
-        arr.append({k:a[k] for k in ('id','date','seed','strength','model','thumb','ink')})
-    return sorted(arr,key=lambda a:a['date'],reverse=True)
+        # One damaged or incomplete record must not hide the others. The file is left as it is.
+        try:
+            a=json.loads(f.read_bytes())
+            if not isinstance(a['id'],str):raise ValueError('id')
+            arr.append({k:a[k] for k in ('id','date','seed','strength','model','thumb','ink')})
+        except (OSError,ValueError,KeyError,TypeError,RecursionError) as e:print('skipped history',f.name,repr(e)[:200],file=sys.stderr)
+    return sorted(arr,key=lambda a:str(a['date']),reverse=True)
 def models(folder):
     return [p.name for p in (comfy/'models'/folder).glob('*.safetensors')]
 def prepare(g,p):
