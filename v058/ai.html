@@ -1,0 +1,455 @@
+﻿<!doctype html><meta charset=utf-8><title>INKFRAME 0.5 • Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141517;color:#eae9e7;font:14px "Segoe UI",Tahoma,sans-serif}header,nav{display:flex;align-items:center;gap:8px}header{height:62px;padding:0 20px;border-bottom:1px solid #363739;background:#1e2022}b{letter-spacing:3px;font-size:19px}em,small{color:#d3fa78;font-style:normal}main{display:grid;grid-template-columns:180px 1fr 275px;height:calc(100vh - 62px)}aside{padding:18px;background:#1d1e20;overflow:auto}section{overflow:auto;background:radial-gradient(#343537 1px,transparent 1px) 0 0/18px 18px;padding:35px 5%}button,input,textarea,select{font:inherit;border:1px solid #404244;border-radius:6px;background:#292b2e;color:inherit;padding:8px;min-width:0}button{cursor:pointer}button:hover,.on{border-color:#cefa74;color:#cefa74}button:disabled{opacity:.45}aside>*{width:100%;margin-bottom:8px}label{display:block;margin-top:14px;color:#bbb}input[type=range]{accent-color:#cffa73}textarea{resize:vertical}.lime{background:#cefa74;color:#121411;font-weight:600}.lime:hover{color:black}article{margin:auto;background:white;width:100%;max-width:820px}canvas,img{display:block;width:100%;height:auto}canvas{touch-action:none;cursor:crosshair}figure{margin:0;position:relative}figure.on{outline:2px solid #cffa73;z-index:1}figure span{position:absolute;right:8px;top:8px;background:#17191b;color:white;padding:4px;pointer-events:none}body.preview main{display:block}body.preview aside,.preview figure span,.preview nav{display:none}body.preview section{height:100%}.preview article{width:390px;max-width:100%}.preview canvas{touch-action:auto;cursor:auto}.preview figure{outline:none}#msg{margin-left:auto;color:#d2ed9e}#list button{display:block;width:100%;margin:6px 0;text-align:left}hr{border:0;border-top:1px solid #393a3c;margin:16px 0}
+</style>
+<header><b>INK<em>FRAME</em></b><a href="/" style="color:#c6f875">← Free Canvas</a><button class=lime id=studio04>✎ Draw Studio</button><nav><button id=pen>ปากกา</button><button id=eraser>ยางลบ</button><input type=range id=size min=1 max=80 value=7 style="width:88px"><button id=undo>↶ Undo</button></nav><span id=msg></span><button id=preview>มือถือ 390 px</button><button id=save>บันทึก</button></header>
+<main><aside><small>เริ่มจากตัวอย่าง P</small><select id=templates></select><button id=loadP>＋ เปิดในช่องใหม่</button><button id=patchOpen class=lime>แก้เฉพาะจุด</button><button id=takes>ประวัติภาพ</button><button id=series>ดูชุดทดสอบ 6 ภาพ</button><button id=sample>＋ ภาพตัวอย่าง 3</button><button id=memory>บันทึกข้ามตอน</button><button id=retouch>วาดทับภาพ AI</button><button id=visible>ซ่อน / แสดงเส้นทับ</button><button id=pose>ปรับท่าตัวละคร</button><select id=brush><option value=ink>หมึก</option><option value=pencil>ดินสอ</option><option value=marker>มาร์กเกอร์</option></select><hr><small>EPISODE / 01</small><div id=list></div><select id=format><option value=1152>แนวตั้ง 4:6</option><option value=768>จัตุรัส</option><option value=448>แนวนอน</option></select><button id=add>＋ เพิ่มช่อง</button><button id=up>↑ เลื่อนขึ้น</button><button id=down>↓ เลื่อนลง</button><button id=remove>ลบช่อง</button><hr><button class=lime id=zip>ส่งออกตอน ZIP</button><button id=backup>สำรอง JSON</button><label>เปิดไฟล์สำรอง</label><input id=restore type=file accept=".json"></aside>
+<section><article></article></section>
+<aside><small id=state>AI • กำลังเชื่อมต่อ</small><label>ตัวละคร</label><select id=cast></select><button id=newchar>＋ สร้างตัวละคร</button><textarea rows=4 id=look placeholder="ลักษณะตัวละคร (อังกฤษ)"></textarea><label>ฉาก / ท่าทาง (อังกฤษ)</label><textarea rows=4 id=scene placeholder="low angle, rainy street"></textarea><label>ยึดตามเส้นร่าง <output id=val></output></label><input id=power type=range min=0 max=1.3 step=.01><div class=box><small>POSE / OPENPOSE XL</small>
+<label>น้ำหนักท่า <output id=pv></output></label><input id=poseWeight type=range min=0 max=1.3 step=.01>
+<button id=poseEdit>แก้ข้อต่อบนภาพร่าง</button>
+<details><summary>ภาพอ้างอิงลายเส้น</summary><img id=stylePic><input id=styleFile type=file accept="image/*"><label>น้ำหนักสไตล์ <output id=sv></output></label><input id=stylePower type=range min=0 max=1.2 step=.01><button id=styleClear>ลบภาพสไตล์</button></details>
+<details><summary>ชุดตั้งค่าของฉัน</summary><select id=presets></select><button id=applyPreset>ใช้กับช่องนี้</button><button id=savePreset>บันทึกชุดใหม่</button><p>เก็บโมเดล หมึก น้ำหนักท่า และภาพสไตล์ คงเนื้อหากับท่าของช่องปัจจุบันไว้</p></details></div>
+<label>Seed</label><nav><input id=seed type=number min=0 max=4294967295 style="flex:1"><button id=dice title="สุ่ม Seed">🎲</button><label style="margin:0"><input type=checkbox id=locked>ล็อก</label></nav>
+<details><summary>ตั้งค่า AI · SDXL</summary>
+<label>Checkpoint</label><select id=model></select>
+<label>Style LoRA · SDXL</label><select id=lora></select><label>น้ำหนัก LoRA</label><input type=range id=mix min=0 max=1.5 step=.01>
+<label>Steps / CFG</label><nav><input id=steps type=number min=1 max=60><input id=cfg type=number min=1 max=15 step=.5></nav>
+<label>Negative prompt</label><textarea id=negative rows=5></textarea></details>
+<details><summary>ภาพอ้างอิงตัวละคร</summary>
+<img id=refpic style="max-height:160px;object-fit:contain"><input type=file id=pick accept="image/*"><label>อิทธิพลภาพอ้างอิง <output id=rw></output></label><input id=weight type=range min=0 max=1.2 step=.01><button id=clearref>ลบภาพอ้างอิง</button><small>เลือกตัวละครเพื่อใช้รูปเดียวกันหลายช่อง</small></details>
+<label>หมึกดำ <output id=iv></output></label><input id=ink type=range min=0 max=100><button id=reink>ปรับหมึกภาพนี้</button>
+<button id=compare>เปรียบเทียบ 6 ค่า · Seed เดียว</button><button id=stop hidden>หยุดหลังภาพนี้</button>
+<button class=lime id=gen>สร้างภาพขาวดำ</button><button id=swap>ดูภาพร่าง / ผล AI</button><button id=png>ดาวน์โหลด PNG ช่องนี้</button><hr><label>ช่องว่างด้านล่าง (px)</label><input type=number min=0 max=3000 id=gap><label>บันทึกเนื้อเรื่อง</label><textarea rows=5 id=notes></textarea></aside></main>
+<style>
+main{grid-template-columns:185px 1fr 310px}aside{scrollbar-width:thin}summary{cursor:pointer;color:#d3fa78}details{background:#26282a;padding:10px;border-radius:8px}details>*:not(summary){width:100%;margin-top:6px}details nav input{width:50%}dialog{background:#1b1d20;color:white;border:1px solid #484b4f;border-radius:14px;max-height:92vh;width:min(1040px,94vw)}dialog::backdrop{background:#090a0bcb}#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}#grid div{padding:10px;border-radius:10px;background:#27292c}#grid img{height:26vh;object-fit:contain;cursor:zoom-in;background:#131416}#grid p{font-size:13px;color:#dedfdf}#grid button{margin:2px}dialog header{position:sticky;top:0;z-index:1}#posebox{width:520px}#rig{margin:8px auto;max-height:65vh;width:auto;max-width:100%;background:white}#full img{max-height:72vh;object-fit:contain}#full p{white-space:pre-wrap}#gen{position:sticky;bottom:0}#gen:hover{background:#dcffa3}aside button{font-size:13px}
+</style>
+<dialog id=bible><header><b>STORY</b><button onclick="this.closest('dialog').close()">ปิด</button></header><label>ตอน / ตัวละคร</label><input id=episode placeholder="EP 01 · REN"><label>เหตุการณ์ที่ยืนยันแล้ว</label><textarea id=entry rows=4 style="width:100%"></textarea><button id=addEvent>เพิ่มบันทึก</button><hr><input id=query placeholder="ค้นหาบันทึก"><div id=found></div></dialog><dialog id=gallery><header><b>TAKES</b><button id=all>ประวัติทั้งหมด</button><button id=favs>★ รายการโปรด</button><button onclick="this.closest('dialog').close()">ปิด</button></header><div id=grid></div></dialog>
+<dialog id=full><button onclick="this.closest('dialog').close()">ปิด</button><img><p></p></dialog>
+<dialog id=posebox><b>POSE</b> ลากข้อต่อสีเขียวเพื่อปรับท่า<canvas id=rig width=768></canvas><button id=applypose class=lime>บันทึกท่านี้</button> <button id=resetpose>เริ่มใหม่</button> <button onclick="this.closest('dialog').close()">ยกเลิก</button></dialog>
+<style>
+.box{padding:12px;background:#222725;border:1px solid #363f39;border-radius:10px}.box>*{width:100%;margin:4px 0}.box output{float:right;color:#cefa74}#stylePic{max-height:145px;object-fit:contain}#rig{background-size:100% 100%;background-repeat:no-repeat}
+#patch{width:min(910px,95vw)}#patch main{display:flex;height:auto;gap:20px;align-items:flex-start}#patch canvas{max-height:72vh;width:auto;max-width:65%;background-size:100% 100%;background-color:white}#patch aside{flex:1;max-height:72vh}#patch h3{margin-top:0}#patch::backdrop{background:#070809df}#patch small{display:block}#patch button{font-size:14px}#patch canvas{cursor:crosshair}#patch input{max-width:100%}#patch select{font-size:14px}#patch textarea{min-height:70px}#rig{background-color:#eee}#patch .on{background:#38432d}#patch p{font-size:13px}#patch button:disabled{cursor:wait}
+</style>
+<dialog id=patch><main><canvas id=mask width=768></canvas>
+<aside><h3>แก้เฉพาะจุด</h3><small>ระบายสีเขียวบนส่วนที่ต้องการแก้</small>
+<select id=part><option value="detailed human face, sharp narrow eyes, natural expression, clean ink lines">ใบหน้า</option><option value="anatomically correct clenched fist, black glove, detailed knuckles">มือ</option><option value="single katana, straight continuous blade, aligned hilt and guard, detailed grip">ดาบ</option><option value="">กำหนดเอง</option></select>
+<textarea id=instruction rows=3></textarea>
+<label>ขนาดแปรง</label><input id=radius type=range min=4 max=170 value=56>
+<button id=rub>ยางลบ Mask</button><button id=wipe>ล้างพื้นที่</button>
+<label>ระดับการแก้ <output id=dv>0.60</output></label><input id=denoise type=range min=.1 max=1 step=.01 value=.6>
+<button class=lime id=fix>สร้างช่องที่แก้แล้ว</button><small id=notice></small>
+<button id=cancelPatch>กลับ</button></aside></main></dialog>
+<script>
+const $=s=>document.querySelector(s),id=s=>$('#'+s),click=(s,f)=>id(s).onclick=f,post=async(path,obj)=>{let r=await fetch('/'+path,{method:'POST',body:JSON.stringify(obj)});if(!r.ok)throw Error(path);return r.text()}
+let panel=()=>({h:+id('format').value,cast:0,gap:160,power:.7,scene:'',sketch:'',art:'',show:false}),d,i=0,erase=false,preview=false,timer,queue=Promise.resolve(),historyMap=new WeakMap(),p=()=>d.panels[i],msg=t=>id('msg').textContent=t
+function save(){clearTimeout(timer);let body=JSON.parse(JSON.stringify(d));queue=queue.then(()=>post('save',body)).then(()=>msg('บันทึกแล้ว')).catch(()=>msg('บันทึกไม่ได้ • สำรอง JSON'))}
+function dirty(){msg('กำลังบันทึก');clearTimeout(timer);timer=setTimeout(save,500)}
+function select(j,scroll=false){i=j;let a=p();sync(a)
+document.querySelectorAll('figure,#list button').forEach((x,k)=>x.classList.toggle('on',k%d.panels.length===i))
+for(let k of ['cast','scene','gap','power'])id(k).value=a[k]
+id('val').value=a.power;id('look').value=d.chars[a.cast].look;id('look').disabled=!a.cast
+if(scroll)document.querySelectorAll('figure')[i].scrollIntoView({block:'start'})}
+function render(scroll=false){
+let page=$('article');page.replaceChildren();id('list').replaceChildren();id('cast').replaceChildren(...d.chars.map((c,j)=>new Option(c.name,j)));id('notes').value=d.notes
+d.panels.forEach((a,j)=>{
+let b=document.createElement('button');b.textContent='▤   PANEL   '+String(j+1).padStart(2,'0');b.onclick=()=>select(j,true);id('list').append(b)
+let f=document.createElement('figure'),c=document.createElement('canvas'),tag=document.createElement('span');tag.textContent='0'+(j+1);page.append(f);f.append(c,tag);f.style.paddingBottom=a.gap/768*100+'%';f.onpointerdown=()=>{if(!preview)select(j)}
+c.width=768;c.height=a.h;let x=c.getContext('2d'),last=null,ready=true
+x.fillStyle='white';x.fillRect(0,0,768,a.h)
+let src=a.show?a.art:a.sketch
+if(src){ready=false;let im=new Image();im.onload=()=>{x.drawImage(im,0,0);ready=true};im.src=src}
+let over=document.createElement('canvas');over.width=768;over.height=a.h;let ox=over.getContext('2d')
+if(a.overlay&&a.show&&a.edit){let pic=new Image();pic.src=a.overlay;pic.onload=()=>ox.drawImage(pic,0,0)}
+function draw(e){let r=c.getBoundingClientRect(),pt=[(e.clientX-r.left)*768/r.width,(e.clientY-r.top)*a.h/r.height]
+x.strokeStyle=erase?'white':id('brush').value==='pencil'?'#777':'black';x.lineCap='round';x.lineWidth=id('size').value*(erase?3:1)*(e.pointerType==='pen'?Math.max(.15,e.pressure*1.7):1);x.lineCap=id('brush').value==='marker'?'square':'round';x.beginPath();x.moveTo(...(last||pt));x.lineTo(pt[0]+.01,pt[1]);x.stroke();if(a.show){ox.lineWidth=x.lineWidth;ox.lineCap=x.lineCap;ox.strokeStyle=x.strokeStyle;ox.beginPath();ox.moveTo(...(last||pt));ox.lineTo(pt[0]+.01,pt[1]);ox.stroke()}last=pt}
+c.onpointerdown=e=>{if(preview||!ready||(a.show&&(!a.edit||a.hide))||e.button!==0)return;c.setPointerCapture(e.pointerId);if(a.show){a.base||=a.art;let past=fixes.get(a)||[];past.push([a.overlay,a.art]);fixes.set(a,past.slice(-10));draw(e);return}let h=historyMap.get(a)||[];h.push(a.sketch);historyMap.set(a,h.slice(-20));draw(e)}
+c.onpointermove=e=>{if(last)draw(e)}
+c.onlostpointercapture=()=>{if(last){last=null;if(a.show){a.overlay=over.toDataURL();a.art=c.toDataURL()}else a.sketch=c.toDataURL();dirty()}}
+});select(i,scroll)}
+for(let k of ['cast','scene','power','gap','look','notes'])id(k).oninput=e=>{let v=e.target.value;if(k==='look')d.chars[p().cast].look=v;else if(k==='notes')d.notes=v;else p()[k]=k==='scene'?v:+v;if(k==='gap'){p().gap=Math.min(3000,Math.max(0,+v));document.querySelectorAll('figure')[i].style.paddingBottom=p().gap/768*100+'%'}if(k==='cast')select(i);id('val').value=p().power;dirty()}
+function tool(v){erase=v;id('pen').classList.toggle('on',!v);id('eraser').classList.toggle('on',v)}
+tool(false);click('pen',()=>tool(false));click('eraser',()=>tool(true));click('undo',()=>{let a=p();if(a.show&&fixes.get(a)?.length){[a.overlay,a.art]=fixes.get(a).pop();render();dirty();return}let h=historyMap.get(p());if(!p().show&&h?.length){p().sketch=h.pop();render();dirty()}})
+click('save',save);click('add',()=>{d.panels.splice(++i,0,panel());render(true);dirty()})
+for(let [name,n] of [['up',-1],['down',1]])click(name,()=>{if(d.panels[i+n]){let a=d.panels.splice(i,1)[0];i+=n;d.panels.splice(i,0,a);render(true);dirty()}})
+click('remove',()=>{if(d.panels.length>1&&confirm('ลบช่องที่เลือก?')){d.panels.splice(i,1);i=Math.max(0,i-1);render(true);dirty()}})
+click('newchar',()=>{let name=prompt('ชื่อตัวละคร');if(name){p().cast=d.chars.push({name,look:''})-1;render();dirty();id('look').focus()}})
+click('preview',()=>{preview=document.body.classList.toggle('preview');id('preview').textContent=preview?'กลับไปวาด':'มือถือ 390 px';select(i,true)})
+click('swap',()=>{if(p().art){p().show=!p().show;render();dirty()}})
+const rnd=()=>crypto.getRandomValues(new Uint32Array(1))[0],defaults={seed:0,locked:false,model:'animagine.safetensors',negative:'color, watermark, text, bad anatomy, malformed hands, blurry, soft shading, airbrush, 3d render, glowing eyes',steps:24,cfg:5.5,ink:0,lora:'',mix:.7,weight:.5}
+const character=a=>d.chars[a.cast], ref=a=>a.cast?character(a).ref:a.ref
+const fixes=new WeakMap()
+click('retouch',()=>{let a=p();if(!a.art)return msg('สร้างภาพก่อน');a.show=true;a.edit=!a.edit;render();dirty()})
+click('visible',async()=>{let a=p();if(!a.base)return;a.hide=!a.hide;await composite(a);render();dirty()})
+async function composite(a){
+ let base=a.base
+ if(!a.overlay||a.hide){a.art=base;return}
+ let c=document.createElement('canvas');c.width=768;c.height=a.h
+ let ctx=c.getContext('2d')
+ for(let src of [base,a.overlay]){let im=new Image();im.src=src;await im.decode();ctx.drawImage(im,0,0)}
+ a.art=c.toDataURL()
+}
+click('memory',()=>{id('bible').showModal();id('query').value='';search()})
+function search(){
+ let content=id('found');content.replaceChildren()
+ let q=id('query').value.toLowerCase()
+ for(let [j,entry] of (d.events||[]).entries()){
+ if(!entry.toLowerCase().includes(q))continue
+ let line=document.createElement('p');line.textContent=entry+' ';let edit=document.createElement('button');edit.textContent='แก้ไข';edit.onclick=()=>{let n=prompt('แก้ไขบันทึก',entry);if(n){d.events[j]=n;dirty();search()}}
+ line.append(edit);content.append(line)}
+}
+id('query').oninput=search
+click('addEvent',()=>{let title=id('episode').value.trim(),body=id('entry').value.trim();if(!title||!body)return
+ d.events??=[];d.events.push(title+' • '+body);id('entry').value='';id('query').value='';dirty();search()})
+
+
+function sync(a){sync03(a);
+ id('retouch').classList.toggle('on',!!(a.edit&&a.show))
+ id('visible').textContent=a.hide?'แสดงเส้นทับ':'ซ่อนเส้นทับ'
+
+ for(const k of Object.keys(defaults)){
+ let el=id(k);a[k]??=defaults[k]
+ if(k==='locked')el.checked=a[k];else el.value=a[k]}
+ id('iv').value=a.ink+'%';id('rw').value=a.weight
+ id('refpic').hidden=!ref(a);id('refpic').src=ref(a)||'';id('pick').value=''
+}
+for(const [k,v] of Object.entries(defaults))id(k).oninput=e=>{
+ let el=e.target,a=p()
+ a[k]=typeof v==='boolean'?el.checked:typeof v==='number'?Math.max(+el.min,Math.min(+el.max,+el.value)):el.value
+ if(k==='seed'){a.locked=true;id('locked').checked=true}
+ id('iv').value=a.ink+'%';id('rw').value=a.weight;dirty()}
+click('dice',()=>{p().seed=rnd();p().locked=true;sync(p());dirty()})
+id('pick').onchange=async e=>{let a=p(),t=a.cast?character(a):a,file=e.target.files[0];if(!file)return
+let im=await createImageBitmap(file),c=document.createElement('canvas'),scale=Math.min(1,800/Math.max(im.width,im.height));c.width=im.width*scale;c.height=im.height*scale;let x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);t.ref=c.toDataURL();sync(p());dirty()}
+click('clearref',()=>{let a=p();(a.cast?character(a):a).ref='';sync(a);dirty()})
+click('reink',async()=>{let a=p();if(!a.art)return msg('ยังไม่มีภาพ AI');a.raw ||= a.art;a.base=await post('ink',{raw:a.raw,level:a.ink});fixes.delete(a);await composite(a);a.show=true;render();dirty()})
+let stopping=false
+click('stop',()=>stopping=true)
+function payload(a){
+return {...Object.fromEntries(Object.keys(defaults).map(k=>[k,a[k]])),pose:a.pose,points:structuredClone(a.points),style:a.style||'',stylePower:a.stylePower,image:a.sketch,ref:ref(a)||'',prompt:a.cast?character(a).look+', '+a.scene:a.scene,strength:a.power}}
+async function generateMany(compare){
+ let a=p();if(!compare&&a.overlay&&!confirm('สร้างใหม่จะล้างเส้นทับของช่องนี้ สำรอง JSON ก่อนหากต้องการเก็บไว้ ดำเนินการต่อ?'))return;if(!a.sketch)return alert('วาดภาพร่างก่อน')
+ if(!a.locked)a.seed=rnd()
+ a.seed=Math.floor(a.seed);a.steps=Math.round(a.steps);sync(a);dirty()
+ let opts=payload(a),arr=compare?[.35,.5,.65,.8,.95,1.1]:[a.power],items=[]
+ stopping=false;id('stop').hidden=!compare;id('patchOpen').disabled=id('gen').disabled=id('compare').disabled=true
+ try{for(let strength of arr){
+ if(stopping)break
+ id('gen').textContent='กำลังสร้าง '+(items.length+1)+' / '+arr.length
+ let z=JSON.parse(await post('generate',{...opts,strength}));items.push(z)
+ if(!compare&&a.sketch===opts.image){fixes.delete(a);Object.assign(a,{raw:z.raw,art:z.art,show:true,edit:false,base:z.art,overlay:null,hide:false});render();dirty()}
+ }}catch{alert('สร้างภาพไม่สำเร็จ ตรวจโมเดลและ v03-ai.log')}
+ finally{id('gen').textContent='สร้างภาพขาวดำ';id('stop').hidden=true;id('patchOpen').disabled=!p().art;id('gen').disabled=id('compare').disabled=false;if(items.length&&(compare||a.sketch!==opts.image))gallery(items)}
+}
+click('gen',()=>generateMany(false));click('compare',()=>generateMany(true))
+const loadTake=k=>fetch('/history/'+k).then(r=>r.json())
+function use(z,insert){
+ let a=p()
+ if(insert){a=panel();d.panels.splice(++i,0,a);a.sketch=z.image;a.h=readHeight(z.image);a.art=a.base=z.art;a.raw=z.raw;a.show=true;a.scene=z.prompt;a.ref=z.ref;a.points=z.points||standing(a.h)}
+ for(let k in defaults)a[k]=z[k]??defaults[k]
+ a.pose=z.pose||0;a.style=z.style||'';a.stylePower=z.stylePower??.4;a.power=z.strength;a.locked=true
+ id('gallery').close();render(true);dirty()
+}
+function readHeight(src){let bytes=atob(src.split(',')[1].slice(0,40));return bytes.charCodeAt(22)*256+bytes.charCodeAt(23)}
+function gallery(arr){
+ d.favs??=[];let grid=id('grid');grid.replaceChildren()
+ if(!arr.length)grid.textContent='ยังไม่มีภาพ'
+ for(let t of arr){
+ let card=document.createElement('div');card.innerHTML='<img><p></p><button>＋ เปิดเป็นช่องใหม่</button><button>ใช้ค่ากับช่องนี้</button><button></button>'
+ let [add,set,fav]=card.querySelectorAll('button'),im=card.querySelector('img')
+ im.src=t.thumb;card.querySelector('p').textContent=t.date.replace('T',' ')+' · '+t.model.replace('.safetensors','')+' • Seed '+t.seed+' / '+t.strength
+ const get=()=>loadTake(t.id)
+ im.onclick=async()=>{let z=await get();$('#full img').src=z.art;$('#full p').textContent=z.prompt+'\nNegative: '+z.negative+'\nSteps '+z.steps+' · CFG '+z.cfg+' · Ink '+z.ink+'%';id('full').showModal()}
+ add.onclick=async()=>use(await get(),true);set.onclick=async()=>use(await get(),false);set.title='คัดลอกค่าการเจน เก็บภาพร่าง ตัวละครและฉากปัจจุบัน'
+ let star=()=>fav.textContent=d.favs.includes(t.id)?'★':'☆';star();fav.onclick=()=>{d.favs=d.favs.includes(t.id)?d.favs.filter(k=>k!==t.id):[...d.favs,t.id];star();dirty()}
+ grid.append(card)}
+ if(!id('gallery').open)id('gallery').showModal()
+}
+async function browse(fav){let arr=await fetch('/history').then(r=>r.json());gallery(fav?arr.filter(t=>d.favs?.includes(t.id)):arr)}
+click('series',async()=>gallery((await fetch('/history').then(r=>r.json())).filter(t=>t.id.startsWith('compare')).sort((a,b)=>a.strength-b.strength)));click('takes',()=>browse(false));click('all',()=>browse(false));click('favs',()=>browse(true));click('sample',async()=>use(await loadTake('oldink_00003_'),true))
+async function setup(){let m=await fetch('/models').then(r=>r.json());for(let k of ['model','lora']){if(k==='lora')id(k).add(new Option('ไม่ใช้',''));for(let v of m[k])id(k).add(new Option(v,v))}}
+
+
+const rig=id('rig'),ctx=rig.getContext('2d')
+let joints,drag=-1
+const samples={P11:'8e1625774d9448b780da011d4cad6a1c',P12:'2fdd8d8041fb4ad8a2753eb601d360c7',P10:'13dabefd8cbd40b592f6fd694d09f355',P5:'6daf7a34b91546c2b953ca8a2f72ba12'}
+for(let key of Object.keys(samples))id('templates').add(new Option(key,key))
+click('loadP',async()=>use(await loadTake(samples[id('templates').value]),true))
+function standing(h){
+ let s=h/1152
+ return [[365,366],[369,447],[278,463],[216,591],[164,714],[456,459],[527,566],[603,677],[313,679],[298,827],[279,977],[419,675],[450,821],[471,970],[343,350],[384,349],[319,361],[407,359]].map(([x,y])=>[Math.floor(369+(x-369)*.93*s),Math.floor((y*.93-18)*s)])
+}
+function sync03(a){
+ a.points??=standing(a.h);a.pose??=0;a.stylePower??=.4
+ id('poseWeight').value=a.pose;id('pv').value=a.pose||'ปิด'
+ id('stylePower').value=id('sv').value=a.stylePower
+ id('stylePic').hidden=!a.style;id('stylePic').src=a.style||''
+ d.presets??=[]
+ let old=id('presets').value
+ id('presets').replaceChildren(...d.presets.map((v,n)=>new Option(v.name,n)))
+ if(old&&d.presets[old])id('presets').value=old
+ id('patchOpen').disabled=!a.art
+}
+id('poseWeight').oninput=e=>{p().pose=+e.target.value;id('pv').value=p().pose||'ปิด';dirty()}
+id('stylePower').oninput=e=>{p().stylePower=+e.target.value;id('sv').value=p().stylePower;dirty()}
+id('styleFile').onchange=async e=>{
+ let file=e.target.files[0],a=p();if(!file)return
+ let bmp=await createImageBitmap(file),c=document.createElement('canvas'),k=Math.min(1,960/Math.max(bmp.width,bmp.height))
+ c.width=bmp.width*k;c.height=bmp.height*k;c.getContext('2d').drawImage(bmp,0,0,c.width,c.height)
+ a.style=c.toDataURL();e.target.value='';sync03(p());dirty()}
+click('styleClear',()=>{p().style='';sync03(p());dirty()})
+click('savePreset',()=>{let name=prompt('ชื่อชุดตั้งค่า');if(!name?.trim())return
+ let a=p(),opts=Object.fromEntries(['power','pose','style','stylePower','ink','steps','cfg','model','lora','mix','negative','weight'].map(k=>[k,a[k]]))
+ d.presets.push({name,opts});sync03(a);id('presets').selectedIndex=d.presets.length-1;dirty()})
+click('applyPreset',()=>{let v=d.presets[id('presets').value];if(!v)return msg('บันทึกชุดก่อน');Object.assign(p(),v.opts);select(i);dirty()})
+function pose(){
+ ctx.clearRect(0,0,768,rig.height)
+ for(let [u,v] of [[1,2],[1,5],[2,3],[3,4],[5,6],[6,7],[1,8],[8,9],[9,10],[1,11],[11,12],[12,13],[1,0],[0,14],[14,16],[0,15],[15,17]]){
+ ctx.strokeStyle=u<5?'#ce5272':'#407fe2';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(...joints[u]);ctx.lineTo(...joints[v]);ctx.stroke()}
+ for(let [x,y] of joints){ctx.fillStyle='#bcfa57';ctx.strokeStyle='#19291c';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,rig.height<700?6:10,0,Math.PI*2);ctx.fill();ctx.stroke()}
+}
+function openRig(){rig.height=p().h;rig.style.backgroundImage=p().sketch?'url('+p().sketch+')':'none';joints=structuredClone(p().points);id('posebox').showModal();pose()}
+click('pose',openRig);click('poseEdit',openRig)
+click('resetpose',()=>{joints=standing(p().h);pose()})
+click('applypose',()=>{p().points=structuredClone(joints);p().pose=p().pose||.85;sync03(p());id('posebox').close();dirty()})
+function where(e){let b=rig.getBoundingClientRect();return [Math.max(0,Math.min(767,Math.round((e.clientX-b.left)*768/b.width))),Math.max(0,Math.min(rig.height-1,Math.round((e.clientY-b.top)*rig.height/b.height)))]}
+rig.onpointerdown=e=>{let [x,y]=where(e),ds=joints.map(([a,b])=>Math.hypot(a-x,b-y)),m=Math.min(...ds);drag=m<38?ds.indexOf(m):-1;rig.setPointerCapture(e.pointerId)}
+rig.onpointermove=e=>{if(drag>=0){joints[drag]=where(e);pose()}};rig.onlostpointercapture=()=>drag=-1
+const mask=id('mask'),mc=mask.getContext('2d'),box=id('patch')
+let erasing=false,prev=null
+function brushMask(e){
+ let b=mask.getBoundingClientRect(),pt=[(e.clientX-b.left)*768/b.width,(e.clientY-b.top)*mask.height/b.height]
+ mc.globalCompositeOperation=erasing?'destination-out':'source-over';mc.lineWidth=+id('radius').value;mc.strokeStyle='#86ff32aa';mc.lineCap='round'
+ mc.beginPath();mc.moveTo(...(prev||pt));mc.lineTo(pt[0]+.01,pt[1]);mc.stroke();prev=pt}
+mask.onpointerdown=e=>{if(!id('fix').disabled){mask.setPointerCapture(e.pointerId);brushMask(e)}}
+mask.onpointermove=e=>{if(prev)brushMask(e)};mask.onlostpointercapture=()=>prev=null
+click('rub',()=>{erasing=id('rub').classList.toggle('on')})
+click('wipe',()=>mc.clearRect(0,0,768,mask.height))
+id('part').onchange=()=>id('instruction').value=id('part').value
+id('denoise').oninput=e=>id('dv').value=e.target.value
+click('patchOpen',()=>{if(!p().art)return;mask.height=p().h;mask.style.backgroundImage='url('+p().art+')';id('notice').textContent='ต้นฉบับจะอยู่ในช่องเดิม';erasing=false;id('rub').classList.remove('on');id('part').onchange();box.showModal()})
+click('cancelPatch',()=>box.close());box.oncancel=e=>{if(id('fix').disabled)e.preventDefault()}
+click('fix',async()=>{
+ let a=p(),pix=mc.getImageData(0,0,768,mask.height),buf=pix.data,any=false
+ for(let k=0;k<buf.length;k+=4){let v=buf[k+3]>36?255:0;any||=!!v;buf[k]=buf[k+1]=buf[k+2]=v;buf[k+3]=255}
+ if(!any)return id('notice').textContent='ระบายพื้นที่ก่อน'
+ let c=document.createElement('canvas');c.width=768;c.height=mask.height;c.getContext('2d').putImageData(pix,0,0)
+ let opts={...payload(a),mask:c.toDataURL(),source:a.art,image:a.sketch||a.art,instruction:id('instruction').value,denoise:+id('denoise').value,seed:a.locked?a.seed:rnd()}
+ id('fix').disabled=id('cancelPatch').disabled=true;id('notice').textContent='กำลังแก้ภาพ…'
+ try{let z=JSON.parse(await post('repair',opts));let b={...a,art:z.art,base:z.art,raw:z.raw,seed:z.seed,ink:0,edit:false,hide:false,overlay:null,show:true};d.panels.splice(++i,0,b);box.close();render(true);dirty()}
+ catch{id('notice').textContent='แก้ภาพไม่ได้ ตรวจ v03-ai.log'}
+ finally{id('fix').disabled=id('cancelPatch').disabled=false}
+})
+
+
+function download(href,name){let a=document.createElement('a');a.href=href;a.download=name;a.click()}
+click('png',()=>download(document.querySelectorAll('canvas')[i].toDataURL(),'panel-'+(i+1)+'.png'))
+click('zip',async()=>{let r=await fetch('/export',{method:'POST',body:JSON.stringify(d)});if(!r.ok)return msg('ส่งออกไม่ได้');let url=URL.createObjectURL(await r.blob());download(url,'inkframe-episode.zip');setTimeout(()=>URL.revokeObjectURL(url),10000)})
+click('backup',()=>{let url=URL.createObjectURL(new Blob([JSON.stringify(d)]));download(url,'episode.json');setTimeout(()=>URL.revokeObjectURL(url),5000)})
+id('restore').onchange=async e=>{let obj=JSON.parse(await e.target.files[0].text());if(obj.panels?.length&&obj.chars?.length&&confirm('แทนที่ตอนปัจจุบัน?')){d=obj;i=0;render();dirty()}}
+async function status(){try{let r=await fetch('/status');id('state').textContent=r.ok?'● AI พร้อมใช้งาน':'○ รอ ComfyUI'}catch{id('state').textContent='ออฟไลน์'}}
+setup().then(()=>fetch('/load')).then(r=>r.json()).then(obj=>{d=obj||{panels:[panel()],chars:[{name:'ไม่มีตัวละคร',look:''}],notes:''};render();status();setInterval(status,8000)})
+</script>
+
+
+<div id="drawHost"></div><script>
+(()=>{
+const root=id('drawHost').attachShadow({mode:'open'})
+root.innerHTML=`<style>
+*{box-sizing:border-box}dialog{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:none;background:#191b20;color:#ebedf2;font:14px "Segoe UI",Tahoma,sans-serif;user-select:none;--green:#c6f875}
+dialog[open]{display:grid;grid-template:56px 1fr 32px / 186px 1fr 248px}
+header,footer,.row{display:flex;align-items:center;gap:6px}header,footer{grid-column:1/-1;padding:0 14px;background:#202329}header{border-bottom:1px solid #393e46}footer,small{font-size:12px;color:#afb7c4}b{letter-spacing:1px}em{color:var(--green);font-style:normal}
+aside{min-height:0;overflow:auto;padding:12px;background:#23262d}main{position:relative;overflow:hidden;background:radial-gradient(#393c43 1px,transparent 1px) 0 0/16px 16px;touch-action:none}
+#paper{position:absolute;left:50%;top:50%;background:white;box-shadow:0 4px 24px #0007;cursor:crosshair}
+button,select{border:1px solid transparent;background:#323640;border-radius:6px;color:inherit;font:inherit;padding:6px 9px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:#aeb5bd}button.active,#back{background:var(--green);color:#151b11;font-weight:600}button:disabled{opacity:.4}
+small{display:block;letter-spacing:1px;margin:10px 0}input{accent-color:var(--green);width:100%;margin:6px 0}
+#tools button{display:flex;width:100%;justify-content:space-between;margin-bottom:3px}#tools span{opacity:.65}
+#layers>div{display:flex;gap:4px;align-items:center;padding:7px 3px;margin:4px 0;background:#2d3139;border-radius:5px;border-left:3px solid transparent;cursor:pointer}
+#layers .picked{border-color:var(--green);background:#41483e}
+#layers button{padding:4px;background:transparent}#layers span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+img{object-fit:contain;background:white;width:34px;height:42px}
+.grow{flex:1}dialog.focus{grid-template-columns:0 1fr 0}dialog.focus aside{visibility:hidden;padding:0}
+@media(max-width:950px){dialog[open]:not(.focus){grid-template-columns:150px 1fr 215px}aside{padding:6px}header b,header #panelNo{display:none}button{padding:5px}}
+</style><dialog>
+<header><b>INK<em>FRAME</em> 04.5</b><span id=panelNo></span><div class=grow></div><button id=un>↶</button><button id=re>↷</button><button id=minus>−</button><button id=fit>Fit</button><button id=plus>＋</button><button id=rot>↻ 15°</button><button id=full>⛶</button><div class=grow></div><button id=png>PNG</button><button id=store>บันทึก</button><button id=back>AI Studio →</button></header>
+<aside><small>MANGA BRUSH</small><div id=tools></div><small id=px></small><input type=range id=width min=1 max=160 value=6><div class=row><button id=black class=active>● ดำ</button><button id=white>○ ขาว</button></div><label><input style="width:auto" type=checkbox checked id=pressure> แรงกดปากกา</label><small>Space เลื่อน • [ ] ขนาด<br>Tab ซ่อนแถบเครื่องมือ</small></aside>
+<main><canvas id=paper width=768></canvas></main>
+<aside><details open style="margin:8px 0;border-bottom:1px solid #555;padding-bottom:10px"><summary style="cursor:pointer;color:#c6f875">AI LAYER STUDIO</summary>
+<div style="display:grid;gap:6px;margin-top:8px">
+<select id=mode><option value=cut>Remove Background</option><option value=pick>เลือกด้วยการคลิก</option><option value=detail>High-Res Repair</option><option value=character>Character Only · PNG</option><option value=background>Background Only</option><option value=effect>Effect Only · PNG</option><option value=full>Full Scene</option></select>
+<textarea id=brief placeholder="คำสั่ง AI เช่น hand holding katana" style="width:100%;background:#15181d;color:white;border:1px solid #50545e;padding:6px" rows=2></textarea>
+<div id=repairTools hidden><button id=newMask>＋ Mask</button> <button id=newGuide>＋ Guide</button><br> Denoise <input id=noise type=range min=20 max=95 value=62></div>
+<div id=hint style="font-size:12px;color:#bcc5d1"></div><button id=aiGo class=active>สร้างเลเยอร์ใหม่</button><button id=grid>ดูพื้นโปร่งใส</button></div></details>
+<small>LAYERS / เลเยอร์</small><div class=row><button id=add>＋</button><button id=copy>สำเนา</button><button id=up>↑</button><button id=down>↓</button><button id=del>ลบ</button></div>
+<div id=layers></div><small id=opacity></small><input type=range id=alpha min=0 max=100><div class=row><button id=name>ตั้งชื่อ</button><button id=lock>ล็อก</button></div><small>ลากเพื่อเรียงชั้น • ดับเบิลคลิกเปลี่ยนชื่อ</small><button id=import>นำเข้ารูปเป็นเลเยอร์</button><input hidden type=file id=file accept="image/png,image/jpeg,image/webp"><button id=inkOnly style="margin-top:6px">แยกหมึกจากพื้นขาว</button><small>OUTPUT</small><button id=send05>ส่งชั้นนี้ไป Free Canvas</button><button id=single>PNG เลเยอร์โปร่งใส</button></aside>
+<footer><em id=state></em><div class=grow></div><span id=info></span></footer></dialog>`
+const q=k=>root.getElementById(k),dlg=root.querySelector('dialog'),area=root.querySelector('main'),paper=q('paper'),ctx=paper.getContext('2d'),on=(k,f)=>q(k).onclick=f
+let a,key,field,ls,n,undo,redo,tool='G-Pen',color='#000',size=6,z,angle,dx,dy,space=false,gesture,rev,baseline,changed=false
+const say=t=>q('state').textContent=t,cur=()=>ls[n],make=()=>{let c=document.createElement('canvas');c.width=768;c.height=paper.height;return c}
+function layer(name,c=make()){return {name,c,visible:true,locked:false,alpha:100}}
+function paint(){ctx.fillStyle='white';if(grid)ctx.clearRect(0,0,768,paper.height);else ctx.fillRect(0,0,768,paper.height);for(let l of ls)if(l.visible){ctx.globalAlpha=l.alpha/100;ctx.drawImage(l.c,0,0)}ctx.globalAlpha=1}
+const thumbs=new WeakMap()
+function thumb(c){if(!thumbs.has(c)){let t=make();t.width=68;t.height=Math.round(c.height*68/768);t.getContext('2d').drawImage(c,0,0,t.width,t.height);thumbs.set(c,t.toDataURL())}return thumbs.get(c)}
+on('inkOnly',()=>{let c=make(),x=c.getContext('2d');x.drawImage(cur().c,0,0);let im=x.getImageData(0,0,768,c.height),v=im.data;for(let j=0;j<v.length;j+=4){v[j+3]*=1-(v[j]+v[j+1]+v[j+2])/765;v[j]=v[j+1]=v[j+2]=0}x.putImageData(im,0,0);change(()=>{cur().visible=false;ls.splice(++n,0,layer('Ink',c))})})
+function refresh(){
+paint();q('layers').replaceChildren()
+ls.forEach((l,j)=>{
+let row=document.createElement('div'),v=document.createElement('button'),img=new Image(),label=document.createElement('span')
+row.draggable=true;row.className=n===j?'picked':'';v.textContent=l.visible?'◉':'○';img.src=thumb(l.c);label.textContent=(l.locked?'🔒 ':'')+l.name;label.title=l.name
+row.append(v,img,label);q('layers').prepend(row)
+v.onclick=e=>{e.stopPropagation();change(()=>l.visible=!l.visible)}
+row.onclick=()=>{if(n!==j){n=j;refresh()}}
+row.ondblclick=()=>q('name').click()
+row.ondragstart=e=>e.dataTransfer.setData('text/plain',j)
+row.ondragover=e=>e.preventDefault();row.ondrop=e=>{e.preventDefault();let k=+e.dataTransfer.getData('text/plain');if(ls[k])move(k,j)}
+})
+q('lock').textContent=cur().locked?'ปลดล็อก':'ล็อก';q('alpha').value=cur().alpha;q('opacity').textContent='Opacity   '+cur().alpha+'%'
+q('un').disabled=!undo.length;q('re').disabled=!redo.length;q('del').disabled=ls.length===1||cur().locked
+}
+function snap(){return {n,ls:ls.map(l=>({...l}))}}
+function mark(){undo.push(snap());if(undo.length>32)undo.shift();redo=[]}
+function change(f){mark();f();finish()}
+function finish(){refresh();changed=true;rev++;say('กำลังบันทึก…');clearTimeout(auto);auto=setTimeout(commit,750)}
+function restore(from,to){if(!from.length)return;to.push(snap());({ls,n}=from.pop());finish()}
+on('un',()=>restore(undo,redo));on('re',()=>restore(redo,undo))
+function move(k,j){if(j>=0&&j<ls.length)change(()=>{ls.splice(j,0,ls.splice(k,1)[0]);n=j})}
+on('up',()=>move(n,n+1));on('down',()=>move(n,n-1))
+function insert(l){change(()=>ls.splice(++n,0,l))}
+on('add',()=>insert(layer('Layer '+(ls.length+1))))
+on('copy',()=>insert({...cur(),name:cur().name+' copy',locked:false}))
+on('del',()=>change(()=>{ls.splice(n,1);n=Math.min(n,ls.length-1)}))
+on('lock',()=>change(()=>cur().locked=!cur().locked))
+on('name',()=>{let name=prompt('ชื่อเลเยอร์',cur().name);if(name?.trim())change(()=>cur().name=name.trim())})
+let sliding=false;q('alpha').oninput=e=>{if(!sliding){mark();sliding=true}cur().alpha=+e.target.value;q('opacity').textContent='Opacity '+cur().alpha+'%';paint()}
+q('alpha').onchange=()=>{sliding=false;finish()}
+on('import',()=>q('file').click());q('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;let im=await createImageBitmap(f),c=make(),s=Math.min(768/im.width,c.height/im.height);c.getContext('2d').drawImage(im,(768-im.width*s)/2,(c.height-im.height*s)/2,im.width*s,im.height*s);insert(layer(f.name,c));im.close();e.target.value=''}
+on('send05',async()=>{let r=await fetch('/canvas').then(r=>r.json());localStorage.setItem('send05',JSON.stringify({name:cur().name,src:cur().c.toDataURL(),seed:a.seed,prompt:a.scene}));q('back').click();await queue;if(!dlg.open)location.href='/'})
+on('single',()=>download(cur().c.toDataURL(),'layer.png'));on('png',()=>download(paper.toDataURL(),'panel-'+(i+1)+'.png'))
+function view(){z=Math.max(.05,Math.min(12,z));paper.style.transform='translate(-50%,-50%) translate('+dx+'px,'+dy+'px) rotate('+angle+'deg) scale('+z+')';q('info').textContent='768 × '+paper.height+'   /   '+Math.round(z*100)+'%   /   '+angle+'°'}
+function fit(){angle=dx=dy=0;z=Math.min((area.clientWidth-36)/768,(area.clientHeight-36)/paper.height);view()}
+on('fit',fit);on('rot',()=>{angle=(angle+15)%360;view()});on('plus',()=>{z*=1.25;view()});on('minus',()=>{z/=1.25;view()})
+on('full',()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())
+area.onwheel=e=>{e.preventDefault();let b=area.getBoundingClientRect(),s=e.deltaY<0?1.15:1/1.15;s=Math.max(.05,Math.min(12,z*s))/z;dx+=(e.clientX-b.left-b.width/2-dx)*(1-s);dy+=(e.clientY-b.top-b.height/2-dy)*(1-s);z*=s;view()}
+const names=['G-Pen','Mapping Pen','Solid Black','Ink Splash','Speed Lines','Hatching','Screentone','Eraser','Fill','Lasso','Move','Text','Transform'],keys=['b','m','k','s','r','h','d','e','g','l','v','t','ctrl+t']
+names.forEach((name,j)=>{let b=document.createElement('button');b.innerHTML=name+'<span>'+keys[j].toUpperCase()+'</span>';b.onclick=()=>{tool=name;for(let el of q('tools').children)el.classList.toggle('active',el===b);say(['ลากเส้น','เส้นละเอียด','ถมดำ','หมึกกระเด็น','ลากกำหนดทิศทาง','แรเงา','สกรีนโทน','ลบโปร่งใส','เติมสีในพื้นที่ปิดของชั้นนี้','วงแล้วปล่อยเพื่อแยกส่วนที่เลือกไปชั้นใหม่','ลากย้ายชั้น','คลิกวางข้อความ','ลากแนวนอนเพื่อย่อขยาย แนวตั้งเพื่อหมุนรอบกลางภาพ'][j])};q('tools').append(b)})
+q('tools').firstChild.click()
+function width(v){q('width').value=v;size=+q('width').value;q('px').textContent='SIZE    '+size+' px'}
+width(6);q('width').oninput=e=>width(e.target.value)
+for(let k of ['black','white'])on(k,()=>{color=k==='black'?'#000':'#fff';for(let j of ['black','white'])q(j).classList.toggle('active',k===j)})
+function point(e){let b=area.getBoundingClientRect(),x=(e.clientX-b.left-b.width/2-dx)/z,y=(e.clientY-b.top-b.height/2-dy)/z,r=-angle*Math.PI/180;return [384+x*Math.cos(r)-y*Math.sin(r),paper.height/2+x*Math.sin(r)+y*Math.cos(r)]}
+function fill(x,u,v){
+let w=768,h=paper.height,u0=Math.floor(u),v0=Math.floor(v);if(u0<0||u0>=w||v0<0||v0>=h)return
+let im=x.getImageData(0,0,w,h),data=new Uint32Array(im.data.buffer),start=v0*w+u0,target=data[start],c=color==='#000'?0xff000000:0xffffffff;if(target===c)return
+let stack=[start];data[start]=c;function push(j){if(data[j]===target){data[j]=c;stack.push(j)}}
+while(stack.length){let j=stack.pop();if(j%w)push(j-1);if(j%w<w-1)push(j+1);push(j-w);push(j+w)}x.putImageData(im,0,0)}
+function stroke(e){
+let g=gesture;if(!g||g.id!==e.pointerId)return
+if(g.pan){dx=g.dx+e.clientX-g.x;dy=g.dy+e.clientY-g.y;view();return}
+let [u,v]=point(e),[a,b]=g.last,[s,t]=g.start,x=g.xc,r=size*(q('pressure').checked&&e.pointerType==='pen'?Math.max(.08,e.pressure*1.35):1),len=Math.hypot(u-a,v-b)
+x.save();x.lineCap=x.lineJoin='round';x.fillStyle=x.strokeStyle=color
+function line(i,j,k,l,w){x.lineWidth=w;x.beginPath();x.moveTo(i,j);x.lineTo(k,l);x.stroke()}
+function dot(i,j,w){x.beginPath();x.arc(i,j,w,0,Math.PI*2);x.fill()}
+if(tool==='Move'||tool==='Transform'||tool==='Speed Lines'){
+x.clearRect(0,0,768,paper.height)
+if(tool==='Move')x.drawImage(g.old,u-s,v-t)
+else if(tool==='Transform'){x.translate(384,paper.height/2);x.rotate((v-t)/150);let scale=Math.exp((u-s)/250);x.scale(scale,scale);x.drawImage(g.old,-384,-paper.height/2)}
+else{x.drawImage(g.old,0,0);x.translate(s,t);x.rotate(Math.atan2(v-t,u-s));let d=Math.hypot(u-s,v-t);for(let j=-12;j<=12;j++){let y=j*size*1.4,w=size*(.08+.23*Math.abs(Math.sin(j*13)));x.beginPath();x.moveTo(d*.21*Math.abs(Math.sin(j*5)),y-w);x.lineTo(d*(1-.2*Math.abs(Math.sin(j*7))),y);x.lineTo(0,y+w);x.fill()}}
+}else if(tool==='Lasso'){g.path.lineTo(u,v);paint();ctx.save();ctx.setLineDash([4,3]);ctx.strokeStyle='#2196ff';ctx.stroke(g.path);ctx.restore();x.restore();return}
+else if(tool==='Ink Splash'){for(let j=0;j<10;j++){let theta=Math.random()*6.28,d=Math.random()**2*r*4;dot(u+d*Math.cos(theta),v+d*Math.sin(theta),Math.random()**3*r*.33+.3)}}
+else if(tool==='Hatching'||tool==='Screentone'){
+let tile=make();tile.width=tile.height=8;let y=tile.getContext('2d');y.fillStyle=y.strokeStyle=color
+if(tool==='Hatching'){for(let j of [-8,0,8]){y.beginPath();y.moveTo(j,8);y.lineTo(j+8,0);y.stroke()}}else{y.beginPath();y.arc(4,4,2,0,7);y.fill()}
+x.strokeStyle=x.fillStyle=x.createPattern(tile,'repeat');line(a,b,u,v,size*3);dot(u,v,size*1.5)
+}else if(!['Text','Fill'].includes(tool)){
+if(tool==='Eraser')x.globalCompositeOperation='destination-out'
+let w=tool==='Mapping Pen'?r*.35:tool==='Solid Black'?size*4:r;if(tool==='Solid Black')x.fillStyle=x.strokeStyle='#000'
+let segments=Math.max(1,Math.ceil(len/2));for(let j=1;j<=segments;j++){let f=j/segments;line(a+(u-a)*(j-1)/segments,b+(v-b)*(j-1)/segments,a+(u-a)*f,b+(v-b)*f,(g.w||w)*(1-f)+w*f)}dot(u,v,w/2);g.w=w}
+x.restore();g.last=[u,v];paint()}
+area.onpointerdown=e=>{
+if(busy)return;if(picking&&e.target===paper){picking=false;processAI(point(e));return}if(gesture||e.button===2)return
+if(space||e.button===1){gesture={id:e.pointerId,pan:true,x:e.clientX,y:e.clientY,dx,dy};area.setPointerCapture(e.pointerId);return}
+if(e.target!==paper)return
+if(cur().locked||!cur().visible)return say('เลือกเลเยอร์ที่มองเห็นและปลดล็อกก่อน')
+let text=tool==='Text'?prompt('ข้อความ'):'';if(tool==='Text'&&!text)return
+mark();let old=cur().c,c=make(),x=c.getContext('2d'),pt=point(e);x.drawImage(old,0,0);cur().c=c
+if(tool!=='Text')area.setPointerCapture(e.pointerId);gesture={id:e.pointerId,start:pt,last:pt,old,xc:x,path:new Path2D()};gesture.path.moveTo(...pt)
+if(tool==='Fill')fill(x,...pt)
+if(tool==='Text'){x.font=size*4+'px Tahoma';x.fillStyle=color;x.fillText(text,...pt)}
+stroke(e);if(tool==='Text'){gesture=null;finish()}}
+area.onpointermove=e=>{if(!gesture)return;let batch=e.getCoalescedEvents?.();for(let ev of batch?.length?batch:[e])stroke(ev)}
+area.onlostpointercapture=e=>{let g=gesture;if(!g||e.pointerId!==g.id)return;gesture=null;if(g.pan)return
+if(tool==='Lasso'){let c=make(),x=c.getContext('2d');x.clip(g.path);x.drawImage(g.old,0,0);g.xc.globalCompositeOperation='destination-out';g.xc.fill(g.path);ls.splice(++n,0,layer('Selection',c))}
+finish()}
+let auto
+function commit(){clearTimeout(auto);if(gesture){auto=setTimeout(commit,500);return}
+if((a[field]!==baseline)||!d.panels.includes(a)){say('ภาพเปลี่ยนจาก AI • ดาวน์โหลด PNG ก่อนออก');return false}
+let src=compositeLayers().toDataURL();a[key]={src,n,ls:ls.map(({c,...l})=>({...l,src:c.toDataURL()}))};baseline=a[field]=src
+if(field==='art'){a.base=src;a.overlay=null;a.hide=a.edit=false;fixes.delete(a)}else historyMap.delete(a)
+let stamp=rev;save();queue.then(()=>{if(rev===stamp){changed=id('msg').textContent.includes('ไม่ได้');say(id('msg').textContent)}});return true}
+on('store',commit);on('back',async()=>{if(gesture)return;if(changed){if(!commit()){if(!confirm('ออกโดยไม่บันทึกการแก้ไข?'))return}else{await queue;if(changed)return}}dlg.close();render(true)})
+dlg.oncancel=e=>{e.preventDefault();if(busy)return;q('back').click()}
+window.addEventListener('beforeunload',e=>{if(changed||gesture){e.preventDefault();e.returnValue=true}})
+window.addEventListener('keydown',e=>{if(!dlg.open||['TEXTAREA','SELECT'].includes(root.activeElement?.tagName))return;if(busy){e.preventDefault();return}let k=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey;if(ctrl)k='ctrl+'+k
+if(k==='escape')return;e.preventDefault();if(gesture)return
+if(k===' ')space=true
+else if(k==='tab')dlg.classList.toggle('focus')
+else if(k==='ctrl+z')q(e.shiftKey?'re':'un').click()
+else if(k==='ctrl+y')q('re').click()
+else if(k==='ctrl+s')commit()
+else if(k==='['||k===']')width(size+(k==='['?-1:1))
+else if(keys.includes(k))q('tools').children[keys.indexOf(k)].click()})
+window.addEventListener('keyup',e=>{if(e.key===' ')space=false});window.addEventListener('blur',()=>space=false)
+async function decode(l){let c=make();if(l.src){let im=new Image();im.src=l.src;await im.decode();c.getContext('2d').drawImage(im,0,0)}return {...l,c}}
+let busy=false,picking=false,grid=false
+on('grid',()=>{grid=!grid;paper.style.background=grid?'repeating-conic-gradient(#ccc 0 25%,white 0 50%) 0/24px 24px':'white';paint()})
+function hint(){let mode=q('mode').value;picking=false;q('repairTools').hidden=mode!=='detail';q('brief').hidden=['cut','pick'].includes(mode)
+q('hint').textContent=({cut:'ตัดจากภาพรวมที่เห็น แล้วซ่อนชั้นเดิม',pick:'กดสร้างแล้วคลิกในตัวละครที่ต้องการ เลือกได้เมื่อวัตถุแยกจากกัน',detail:'เพิ่ม Mask ระบายจุดซ่อม เพิ่ม Guide เพื่อวาดเส้นนำได้ ใช้ชั้นที่มองเห็นชื่อตรงกัน',character:'เจนบนพื้นขาว แล้วตัดตัวละครอัตโนมัติ',background:'สร้างฉากจากคำสั่ง วางไว้ชั้นล่างสุด',effect:'เจนหมึกบนพื้นขาว แล้วแยกหมึกโปร่งใส',full:'ใช้ภาพที่เห็นเป็นโครง เจนภาพเต็มชั้นบนสุด'})[mode]}
+q('mode').onchange=hint;hint()
+for(let k of ['Mask','Guide'])on('new'+k,()=>{n=ls.length-1;insert(layer(k));q('tools').firstChild.click();q('black').click();width(k==='Mask'?54:5)})
+function compositeLayers(skip=[]){let c=make(),x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,768,c.height);for(let l of ls)if(l.visible&&!skip.includes(l)){x.globalAlpha=l.alpha/100;x.drawImage(l.c,0,0)}return c}
+on('aiGo',()=>{if(q('mode').value==='pick'){picking=true;say('คลิกภายในตัวละคร');return}processAI()})
+async function processAI(pt){
+if(busy)return
+busy=true;dlg.inert=true;say('AI กำลังทำงาน…')
+try{
+let mode=q('mode').value,brief=q('brief').value.trim(),base=compositeLayers(),src=base.toDataURL(),opts={...payload(a),seed:a.locked?a.seed:rnd(),image:src},name=q('mode').selectedOptions[0].textContent,hide=[],result
+if(mode==='cut'||mode==='pick'){result=await post('cut',{source:src,point:pt});hide=ls.slice()}
+else if(mode==='detail'){
+let mask=ls.findLast(l=>l.visible&&l.name==='Mask'),guide=ls.findLast(l=>l.visible&&l.name==='Guide')
+if(!mask)throw Error('เพิ่ม Mask แล้วระบายจุดซ่อมก่อน')
+let c=make(),x=c.getContext('2d');x.drawImage(mask.c,0,0);x.globalCompositeOperation='source-in';x.fillStyle='white';x.fillRect(0,0,768,c.height);x.globalCompositeOperation='destination-over';x.fillStyle='black';x.fillRect(0,0,768,c.height)
+let data=x.getImageData(0,0,768,c.height).data;if(!data.some((v,j)=>j%4===0&&v))throw Error('Mask ยังว่าง')
+hide=[mask,guide];let clean=compositeLayers(hide)
+result=await post('detail',{...opts,source:clean.toDataURL(),image:compositeLayers([mask]).toDataURL(),guide:!!guide,strength:guide?.65:0,mask:c.toDataURL(),instruction:brief||'accurate anatomy, coherent linework',denoise:+q('noise').value/100})
+}else{
+let suffix={character:'solo, isolated character, pure white background, full body, no scenery',background:'scenery, empty environment, no humans',effect:'isolated black ink effect on pure white, no humans',full:'detailed manga panel'}[mode]
+opts.prompt=(brief||opts.prompt||'')+', '+suffix
+if(['background','effect'].includes(mode))Object.assign(opts,{pose:0,ref:'',strength:0,negative:opts.negative+', person, people, character'})
+let z=JSON.parse(await post('generate',opts));result=z.art
+if(mode==='character'){result=await post('cut',{source:result});hide=ls.filter(l=>l.name!=='Background')}
+if(mode==='effect'){let ink=(await decode({src:result})).c,x=ink.getContext('2d'),im=x.getImageData(0,0,768,ink.height),v=im.data;for(let j=0;j<v.length;j+=4){v[j+3]=255-v[j];v[j]=v[j+1]=v[j+2]=0}x.putImageData(im,0,0);result=ink.toDataURL()}
+}
+let l=await decode({...layer(name),src:result})
+change(()=>{for(let item of hide)if(item)item.visible=false;if(mode==='background'){ls.unshift(l);n=0}else{ls.push(l);n=ls.length-1}})
+if(['character','effect','pick','cut'].includes(mode)&&!grid)q('grid').click()
+say('เพิ่ม '+name+' แล้ว')
+}catch(e){say(['cut','detail','generate'].includes(e.message)?'AI ไม่สำเร็จ ตรวจความพร้อม AI หรือคลิกกลางตัวละคร':e.message)}
+finally{busy=false;dlg.inert=false}
+}
+
+
+id('studio04').onclick=async()=>{
+if(!d||dlg.open)return
+hint();a=p();field=a.show?'art':'sketch';key=field+'Layers';baseline=a[field];paper.height=a.h;let saved=a[key]
+undo=[];redo=[];rev=0;changed=false;space=false
+if(saved&&saved.src===baseline){ls=await Promise.all(saved.ls.map(decode));n=saved.n}
+else{
+ls=[layer('Background')];if(saved)for(let l of saved.ls)ls.push(await decode({...l,visible:false}))
+if(baseline){let base=await decode({...layer(a.show?'AI • Original':'Sketch'),src:baseline});base.locked=true;ls.push(base)}
+ls.push(layer('Character'),layer('Effects'));n=ls.length-2}
+q('panelNo').textContent=' / PANEL '+(i+1)+' · '+field.toUpperCase();say('Space + ลากเพื่อเลื่อน • หมุนล้อเพื่อซูม');dlg.showModal();refresh();fit()}
+})()
+</script>
+
+

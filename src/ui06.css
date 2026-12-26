@@ -1,0 +1,123 @@
+/* INKFRAME UI 06: layout only. Drawing = lime, AI = pink (same hue as the AI mask on the canvas). */
+body.u6{--draw:#c5f785;--ai:#ff9db2;--g:var(--draw);--bg:#1b1c1f;--panel:#25272b;--up:#30333a;--line:#3b3e45;--dim:#a9aeb8;
+ background:var(--bg);font:13px/1.4 'Segoe UI','Leelawadee UI',Tahoma,sans-serif;grid-template-rows:50px minmax(0,1fr) 28px}
+body.u6:not(.focus){grid-template-columns:284px minmax(0,1fr) 276px}
+body.u6 [hidden]{display:none!important}
+body.u6 button,body.u6 select,body.u6 input{border-color:var(--line);background:var(--up);border-radius:5px}
+body.u6 button:hover{border-color:var(--g)}
+body.u6 button.on{background:var(--g);color:#17190f;border-color:var(--g)}
+body.u6 :focus-visible{outline:2px solid var(--g);outline-offset:1px}
+body.u6 input[type=range]{background:none;border:0}
+body.u6 small{letter-spacing:0;margin:0}
+body.u6 textarea{width:100%;background:#1a1b1e;color:inherit;border:1px solid var(--line);border-radius:5px;font:inherit;padding:7px;resize:vertical}
+
+/* top bar */
+body.u6>header{background:var(--panel);padding:0 12px;gap:4px;border-bottom:1px solid var(--line)}
+body.u6>header b{margin-right:10px}
+body.u6>header button,body.u6>header #lib{background:none;border-color:transparent;color:inherit;min-width:34px;height:34px;padding:0 10px;white-space:nowrap}
+body.u6>header button:hover{background:var(--up)}
+body.u6>header #guides.on{background:var(--up);color:var(--draw)}
+body.u6>header #export{background:var(--draw);color:#17190f;font-weight:600}
+.sep6{width:1px;height:22px;background:var(--line);margin:0 6px}
+#zoom6{min-width:46px;text-align:center;font-variant-numeric:tabular-nums;color:var(--dim)}
+body.u6>footer{background:var(--panel);border-top:1px solid var(--line);gap:14px}
+#tool6{color:var(--dim)}#tool6 b{color:inherit;letter-spacing:0;font-weight:600}
+
+/* left: two tabs, one job each */
+body.u6>aside.left6{padding:0;overflow:hidden;display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--line)}
+#tabs6{display:grid;grid-template-columns:1fr 1fr;flex:none;background:var(--bg)}
+#tabs6 button{height:46px;border:0;border-radius:0;background:none;color:var(--dim);font-size:15px;font-weight:600;border-top:3px solid transparent}
+#tabs6 button:hover{color:#fff}
+#tabs6 [aria-selected=true]{background:var(--panel);color:var(--tab);border-top-color:var(--tab)}
+#tabs6 [data-tab=draw]{--tab:var(--draw)}#tabs6 [data-tab=ai]{--tab:var(--ai)}
+#draw6,body.u6 #panelAI{flex:1;min-height:0;overflow:auto;padding:12px;margin:0;background:none;border-radius:0}
+body.u6 #panelAI,#aiBar6{--g:var(--ai)}
+.h6{font-size:12px;font-weight:600;color:var(--dim);margin:14px 0 6px}
+.h6:first-child{margin-top:0}
+
+/* toolbox */
+.box6{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+body.u6 .box6 button{position:relative;height:50px;padding:4px 1px 3px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:none;border-color:transparent;font-size:11px;white-space:nowrap}
+body.u6 .box6 button:hover{background:var(--up)}
+body.u6 .box6 button.on{background:var(--draw)}
+.box6 svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.box6 .solid path{fill:currentColor}.box6 .dots path{stroke-width:3.2}
+.box6 kbd{position:absolute;right:4px;top:2px;font:10px Consolas,monospace;opacity:.55}
+
+/* tool options */
+body.u6 #properties{border:0;border-top:1px solid var(--line);margin:14px 0 0;padding:12px 0 0}
+body.u6 #sample{height:44px;margin:8px 0}
+#ink6{display:grid;grid-template-columns:1fr 1fr 42px;gap:5px;margin:0 0 8px}
+body.u6 #ink6 button{height:34px}
+body.u6 #swatch{width:auto;margin:0;border:1px solid var(--line);box-shadow:none!important;background:var(--up)!important;padding:0;font-size:16px}
+body.u6 #properties input[type=range]{width:100%;height:20px;margin:0}
+body.u6 #properties summary,body.u6 #docOpts summary,#panelAI summary{padding:9px 0;color:inherit;cursor:pointer;font-size:13px;font-weight:600}
+#properties details,#docOpts{border-top:1px solid var(--line)}
+#panelAI details{border-top:1px solid var(--line);margin-top:12px}
+body.u6 #tip54{color:var(--dim);margin:0 0 6px}
+
+/* AI pane */
+#aiTools6{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:12px}
+body.u6 #aiTools6 button{height:44px;width:auto;margin:0;padding:2px;font-size:12.5px;color:inherit}
+body.u6 #aiTools6 button.on{color:#25080f}
+#from6{display:flex;gap:6px;padding:8px 10px;background:var(--bg);border-radius:5px}
+#from6 span{color:var(--dim);flex:none}#from6 b{letter-spacing:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips6{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:4px}
+body.u6 .chips6 button{padding:7px 3px;font-size:12.5px;white-space:nowrap}
+body.u6 .chips6 button.on{color:#25080f}
+#panelAI label{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 8px;margin-top:8px}
+#panelAI label input[type=range]{grid-column:1/-1;height:20px}
+#panelAI label output,#panelAI label span{color:var(--g);font-variant-numeric:tabular-nums}
+#panelAI label.check6{grid-template-columns:auto 1fr}
+#panelAI label input[type=number]{width:96px;text-align:right}
+#panelAI pre{color:var(--dim);max-height:220px;overflow:auto}
+#go6{position:sticky;bottom:-12px;margin:14px -12px -12px;padding:12px;background:var(--panel);border-top:1px solid var(--line)}
+#seed6{display:flex;gap:5px;align-items:center;margin-bottom:8px}#seed6 input{flex:1;width:50px!important}
+body.u6 .big6,body.u6 #gen,body.u6 #repairRun{width:100%;height:42px;margin:0;font-size:14px;font-weight:600;color:#25080f;background:var(--ai);border-color:var(--ai)}
+.hint6{color:var(--dim);margin:0 0 10px}
+#legacy{background:none!important;border:0!important;color:var(--dim)!important;text-decoration:underline;padding:10px 0!important}
+.pair6{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+
+/* AI progress and confirmation, always over the canvas */
+#aiBar6{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:10px;max-width:calc(100% - 40px);width:max-content;padding:10px 12px;background:var(--panel);border:1px solid var(--ai);border-radius:8px;box-shadow:0 8px 24px #0008}
+#aiBar6 #notice{color:inherit!important;min-width:0}
+#aiBar6 #review{display:flex;gap:6px;flex:none}
+#aiBar6 #review button{height:36px;margin:0!important;width:auto!important;padding:0 12px;white-space:nowrap}
+#aiBar6 #accept{color:#25080f;font-weight:600}
+#spin6{flex:none;width:16px;height:16px;border:2px solid var(--ai);border-right-color:transparent;border-radius:50%;animation:spin6 .9s linear infinite}
+@keyframes spin6{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){#spin6{animation-duration:4s}}
+@media(max-width:1250px){#aiBar6{flex-wrap:wrap;justify-content:center}}
+
+/* right: layers */
+body.u6>aside.right6{background:var(--panel);border-left:1px solid var(--line);padding:12px;display:flex;flex-direction:column}
+body.u6>aside.right6>*{flex:none}
+body.u6 #list{max-height:none;flex:1 1 180px!important;min-height:150px;margin:8px 0;background:var(--bg);border-radius:5px;padding:3px}
+body.u6 #list div{background:none;margin:0 0 2px;border-radius:4px;border-left-width:3px}
+body.u6 #list div:hover{background:var(--up)}
+body.u6 #list div.active{background:#3a4432}
+body.u6 #list button{width:28px;height:32px}
+.acts6{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:4px}
+body.u6 .acts6 button{height:32px;padding:0 1px;font-size:12px;white-space:nowrap}
+.mix6{display:grid;grid-template-columns:104px 1fr;gap:2px 10px;align-items:center}
+.mix6 #alpha{width:100%}
+.mix6 #opacity{color:inherit}
+.row6{display:flex;gap:5px;align-items:center;margin-top:5px}.row6>*{flex:1;min-width:0}.row6 label{display:flex;gap:5px;align-items:center}.row6 label input{flex:1;width:40px!important}
+body.u6 .row6 button{height:32px;padding:0 4px;font-size:12px;white-space:nowrap}
+body.u6 #info{color:var(--dim);margin:8px 0}
+body.u6 #docOpts{margin-top:10px}body.u6 #docOpts .row{margin:5px 0}
+body.u6 #docOpts small{color:var(--dim);margin:8px 0 4px}
+@media(max-width:1280px){body.u6:not(.focus){grid-template-columns:264px minmax(0,1fr) 250px}#title55{display:none}}
+@media(max-width:1120px){body.u6>header button,body.u6>header #lib{padding:0 6px}.sep6{margin:0 2px}}
+
+/* compact */
+body.u6{color-scheme:dark}
+body.u6 *{scrollbar-width:thin;scrollbar-color:#555a64 transparent}
+body.u6 #y{color-scheme:light}
+#draw6 .h6{margin:9px 0 3px}#draw6 .h6:first-child{margin-top:0}
+body.u6 .box6 button{height:46px}
+body.u6 #properties{margin-top:10px;padding-top:9px}
+body.u6 #basics label,body.u6 #dynamics label{margin-top:2px}
+body.u6 #configAI>.h6:first-child{margin-top:14px}
+#preset6{border-top:1px solid var(--line);margin-top:8px;padding:10px 0}
+#maskPanel .hint6,#cut6 .hint6{margin:12px 0}body.u6 #properties #tip54{margin:0 0 7px}#panelAI label input#editSeed{width:118px!important}

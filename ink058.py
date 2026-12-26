@@ -1,0 +1,401 @@
+import base64,io,json,os,random,subprocess,sys,time,urllib.request,webbrowser,uuid,shutil
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+from PIL import Image,ImageOps
+code=Path(__file__).resolve().parent
+os.chdir(code)
+root=code.parent/'Workspace'
+if not (root/'library').is_dir():raise RuntimeError('Missing Workspace')
+old=Path('E:/INKFRAME')
+comfy=old/'ComfyUI'
+project=root/'episode058.json'
+def api(path,data=None):
+    with urllib.request.urlopen('http://127.0.0.1:18214/api/'+path,json.dumps(data).encode() if data else None,timeout=15) as f:return json.load(f)
+import threading,re,datetime
+from PIL import ImageFilter,ImageEnhance
+history=root/'history058'
+lock=threading.Lock()
+def encode(im):
+    b=io.BytesIO()
+    im.save(b,'PNG')
+    return 'data:image/png;base64,'+base64.b64encode(b.getvalue()).decode()
+def readpic(s):
+    return Image.open(io.BytesIO(base64.b64decode(s.split(',')[1])))
+def ink(src,level):
+    im=readpic(src).convert('L')
+    if level:
+        sharp=im.filter(ImageFilter.UnsharpMask(1.4,160,2))
+        im=Image.blend(im,sharp.point(lambda x:0 if x<78 else 255 if x>180 else int((x-78)*2.5)),level/100)
+    return encode(im)
+def record(p,src,stamp=None,key=None):
+    k=key or uuid.uuid4().hex
+    thumb=readpic(src)
+    thumb.thumbnail((230,300))
+    obj=dict(p,id=k,date=stamp or datetime.datetime.now().isoformat(timespec='seconds'),raw=src,art=ink(src,p['ink']),thumb=encode(thumb))
+    tmp=history/(k+'.tmp')
+    tmp.write_text(json.dumps(obj),encoding='utf8')
+    tmp.replace(history/(k+'.json'))
+    return obj
+def listing():
+    arr=[]
+    for f in history.glob('*.json'):
+        a=json.loads(f.read_bytes())
+        arr.append({k:a[k] for k in ('id','date','seed','strength','model','thumb','ink')})
+    return sorted(arr,key=lambda a:a['date'],reverse=True)
+def models(folder):
+    return [p.name for p in (comfy/'models'/folder).glob('*.safetensors')]
+def prepare(g,p):
+    if p['model'] not in models('checkpoints'):raise ValueError('Missing checkpoint')
+    if p.get('lora'):
+        if p['lora'] not in models('loras'):raise ValueError('Missing LoRA')
+        g['11']=dict(class_type='LoraLoader',inputs=dict(model=['1',0],clip=['1',1],lora_name=p['lora'],strength_model=p['mix'],strength_clip=p['mix']))
+        for n in ['2','3']:g[n]['inputs']['clip']=['11',1]
+        g['8']['inputs']['model']=['11',0]
+    if p.get('ref') and p['weight']>0:
+        fn=uuid.uuid4().hex+'.png'
+        ImageOps.pad(readpic(p['ref']).convert('RGB'),(640,640),color='white').save(root/'input'/fn)
+        g['12']=dict(class_type='LoadImage',inputs=dict(image=fn))
+        g['13']=dict(class_type='CLIPVisionLoader',inputs=dict(clip_name='ViT-H.safetensors'))
+        g['14']=dict(class_type='IPAdapterModelLoader',inputs=dict(ipadapter_file='ip-adapter-plus_sdxl_vit-h.safetensors'))
+        g['15']=dict(class_type='IPAdapterAdvanced',inputs=dict(model=g['8']['inputs']['model'],image=['12',0],clip_vision=['13',0],ipadapter=['14',0],weight=p['weight'],weight_type='linear',combine_embeds='concat',start_at=0,end_at=.85,embeds_scaling='V only'))
+        g['8']['inputs']['model']=['15',0]
+def run(p):
+    with lock:
+        return json.dumps(record(p,generate(p))).encode()
+
+
+import math
+from PIL import ImageDraw
+def extend(g,p,im):
+    def n(t,**kw):return dict(class_type=t,inputs=kw)
+    def save(pic):
+        fn=uuid.uuid4().hex+'.png'
+        pic.save(root/'input'/fn)
+        return fn
+    if p.get('style') and p.get('stylePower',0)>0:
+        fn=save(ImageOps.pad(readpic(p['style']).convert('RGB'),(640,640),color='white'))
+        g['20']=n('LoadImage',image=fn)
+        g['21']=n('CLIPVisionLoader',clip_name='ViT-H.safetensors')
+        g['22']=n('IPAdapterModelLoader',ipadapter_file='ip-adapter-plus_sdxl_vit-h.safetensors')
+        g['23']=n('IPAdapterAdvanced',model=g['8']['inputs']['model'],image=['20',0],clip_vision=['21',0],ipadapter=['22',0],weight=p['stylePower'],weight_type='linear',combine_embeds='concat',start_at=0,end_at=.85,embeds_scaling='V only')
+        g['8']['inputs']['model']=['23',0]
+    if p.get('pose',0)>0 and not p.get('mask'):
+        pose=Image.new('RGB',im.size)
+        draw=ImageDraw.Draw(pose)
+        pts=p['points']
+        if len(pts)!=18:raise ValueError('18 joints required')
+        edges=[(1,2),(1,5),(2,3),(3,4),(5,6),(6,7),(1,8),(8,9),(9,10),(1,11),(11,12),(12,13),(1,0),(0,14),(14,16),(0,15),(15,17)]
+        colors=[(255,0,0),(255,85,0),(255,170,0),(255,255,0),(170,255,0),(85,255,0),(0,255,0),(0,255,85),(0,255,170),(0,255,255),(0,170,255),(0,85,255),(0,0,255),(85,0,255),(170,0,255),(255,0,255),(255,0,170),(255,0,85)]
+        for (i,j),c in zip(edges,colors):
+         x,y=pts[i];u,v=pts[j]
+         draw.polygon([((x+u)/2+(x-u)/2*math.cos(t*.1)+6*math.sin(t*.1)*(v-y)/math.hypot(x-u,y-v),(y+v)/2+(y-v)/2*math.cos(t*.1)+6*math.sin(t*.1)*(x-u)/math.hypot(x-u,y-v)) for t in range(63)],fill=tuple(int(n*.6) for n in c))
+        for (x,y),c in zip(pts,colors):draw.ellipse((x-5,y-5,x+5,y+5),fill=c)
+        g['16']=n('LoadImage',image=save(pose))
+        g['17']=n('ControlNetLoader',control_net_name='control-lora-openposeXL2-rank256.safetensors')
+        g['18']=n('ControlNetApplyAdvanced',positive=['6',0],negative=['6',1],control_net=['17',0],image=['16',0],strength=p['pose'],start_percent=0,end_percent=.84)
+        g['8']['inputs'].update(positive=['18',0],negative=['18',1])
+    if p.get('mask'):
+        base=readpic(p['source']).convert('RGB')
+        mask=readpic(p['mask']).convert('L')
+        if base.size!=im.size or mask.size!=im.size or not mask.getbbox():raise ValueError('invalid mask')
+        g['24']=n('LoadImage',image=save(base))
+        g['25']=n('LoadImageMask',image=save(mask.convert('RGB')),channel='red')
+        g['26']=n('VAEEncode',pixels=['24',0],vae=['1',2])
+        g['27']=n('SetLatentNoiseMask',samples=['26',0],mask=['25',0])
+        g['8']['inputs'].update(positive=['6' if p.get('guide') else '2',0],negative=(['6',1] if p.get('guide') else ['3',0]),latent_image=['27',0],denoise=p['denoise'])
+        g['2']['inputs']['text']='monochrome, manga, black ink, '+p['instruction']+', '+p['prompt']
+def repair(p):
+    with lock:
+        generated=readpic(ink(generate(p),p['ink']))
+        mask=readpic(p['mask']).convert('L')
+        src=readpic(p['source']).convert('L')
+        merged=encode(Image.composite(generated,src,mask))
+        meta={k:v for k,v in p.items() if k not in ('source','mask')}
+        meta.update(ink=0,repair=True)
+        return json.dumps(record(meta,merged)).encode()
+
+
+def generate(p):
+    fn=uuid.uuid4().hex+'.png'
+    im=Image.open(io.BytesIO(base64.b64decode(p['image'].split(',')[1]))).convert('L')
+    ImageOps.invert(im).convert('RGB').save(root/'input'/fn)
+    def n(t,**kw):return dict(class_type=t,inputs=kw)
+    g={
+    '1':n('CheckpointLoaderSimple',ckpt_name=p['model']),
+    '2':n('CLIPTextEncode',clip=['1',1],text='monochrome, manga, greyscale, black ink, high contrast, '+p['prompt']+', masterpiece, best quality, very aesthetic'),
+    '3':n('CLIPTextEncode',clip=['1',1],text=p['negative']),
+    '4':n('LoadImage',image=fn),
+    '5':n('ControlNetLoader',control_net_name='scribble.safetensors'),
+    '6':n('ControlNetApplyAdvanced',positive=['2',0],negative=['3',0],control_net=['5',0],image=['4',0],strength=float(p['strength']),start_percent=0,end_percent=.78),
+    '7':n('EmptyLatentImage',width=im.width,height=im.height,batch_size=1),
+    '8':n('KSampler',model=['1',0],positive=['6',0],negative=['6',1],latent_image=['7',0],seed=int(p['seed']),steps=int(p['steps']),cfg=float(p['cfg']),sampler_name='euler_ancestral',scheduler='normal',denoise=1),
+    '9':n('VAEDecode',samples=['8',0],vae=['1',2]),
+    '10':n('SaveImage',images=['9',0],filename_prefix='INK')}
+    prepare(g,p)
+    extend(g,p,im)
+    key=api('prompt',{'prompt':g})['prompt_id']
+    for _ in range(900):
+        time.sleep(1)
+        h=api('history/'+key).get(key)
+        if h:
+            if '10' not in h['outputs']:raise RuntimeError('See v058-ai.log')
+            file=h['outputs']['10']['images'][0]['filename']
+            buf=io.BytesIO()
+            Image.open(root/'output'/file).convert('L').save(buf,'PNG')
+            return 'data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode()
+    raise TimeoutError()
+def export(data):
+    import zipfile
+    out=io.BytesIO()
+    with zipfile.ZipFile(out,'w') as z:
+        k=0
+        for a in data['panels']:
+            src=a['art'] if a['show'] else a['sketch']
+            h=a['h']
+            if h not in (448,768,1152):raise ValueError()
+            im=Image.new('L',(768,h+min(3000,max(0,int(a['gap'])))),255)
+            if src:im.paste(Image.open(io.BytesIO(base64.b64decode(src.split(',')[1]))).convert('L'),(0,0))
+            for y in range(0,im.height,1280):
+                k+=1
+                buf=io.BytesIO()
+                im.crop((0,y,768,min(im.height,y+1280))).save(buf,'PNG')
+                z.writestr(f'{k:04}.png',buf.getvalue())
+    return out.getvalue()
+sys.path.insert(0,str(old/'v045/runtime'))
+def cut(data):
+    import onnxruntime as ort,numpy as np
+    from scipy import ndimage
+    src=readpic(data['source']).convert('RGBA')
+    im=Image.new('RGB',src.size,'white')
+    im.paste(src,mask=src.getchannel('A'))
+    with lock:
+        if not hasattr(cut,'net'):cut.net=ort.InferenceSession(str(old/'v045/anime.onnx'),providers=['CPUExecutionProvider'])
+        x=np.asarray(im.resize((1024,1024)),dtype=np.float32).transpose(2,0,1)[None]/255
+        m=cut.net.run(None,{cut.net.get_inputs()[0].name:x})[0].squeeze()
+    m=(m-m.min())/max(float(np.ptp(m)),1e-6)
+    m=np.array(Image.fromarray(m).resize(src.size))
+    if data.get('point'):
+        x,y=map(int,data['point'])
+        labels,_=ndimage.label(m>.35)
+        pick=labels[y,x]
+        if not pick:raise ValueError('click inside subject')
+        m*=ndimage.binary_dilation(labels==pick,iterations=2)
+    alpha=np.minimum(np.asarray(src.getchannel('A')),np.clip((m-.06)*290,0,255).astype('uint8'))
+    if not alpha.any():raise ValueError('empty selection')
+    src.putalpha(Image.fromarray(alpha))
+    return encode(src).encode()
+
+def detail(p):
+    src=readpic(p['source']).convert('RGB')
+    mask=readpic(p['mask']).convert('L')
+    bounds=mask.getbbox()
+    if not bounds or mask.size!=src.size:raise ValueError('empty mask')
+    x,y,r,b=bounds
+    side=max(192,r-x,b-y)
+    margin=max(48,side//3)
+    box=(max(0,x-margin),max(0,y-margin),min(src.width,r+margin),min(src.height,b+margin))
+    patch=src.crop(box)
+    scale=896/max(patch.size)
+    size=tuple(max(256,64*round(t*scale/64)) for t in patch.size)
+    def zoom(im):return encode(im.crop(box).resize(size,Image.Resampling.LANCZOS))
+    opts=dict(p,image=zoom(readpic(p['image'])),source=zoom(src),mask=zoom(mask),pose=0)
+    with lock:
+        result=readpic(ink(generate(opts),p['ink'])).convert('RGBA').resize(patch.size,Image.Resampling.LANCZOS)
+    out=Image.new('RGBA',src.size)
+    out.paste(result,box[:2])
+    out.putalpha(mask)
+    return encode(out).encode()
+
+
+import hashlib,zipfile
+folder=root/'v058'/'project'
+folder.mkdir(exist_ok=True)
+doc=folder/'project.inkframe'
+gate=threading.Lock()
+def store_canvas(data):
+    with gate:
+        now=json.loads(doc.read_bytes()) if doc.exists() else None
+        if now and now['revision']!=data['revision']:
+            # The same page wrote the current revision but never got the reply: it may continue.
+            # Any other page, and a late older request from this page, is still refused.
+            if not data.get('writer') or now.get('writer')!=data['writer'] or data['seq']<now['seq']:raise ValueError('revision')
+            if data['seq']==now['seq']:return str(now['revision']).encode()
+            data['revision']=now['revision']
+        for k,url in data.pop('files').items():
+            raw=base64.b64decode(url.split(',')[1])
+            if hashlib.sha256(raw).hexdigest()!=k:raise ValueError('hash')
+            path=folder/(k+'.png')
+            if not path.exists():
+                tmp=path.with_suffix('.tmp')
+                tmp.write_bytes(raw)
+                tmp.replace(path)
+        data['revision']+=1
+        tmp=doc.with_suffix('.tmp')
+        tmp.write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
+        if doc.exists():shutil.copyfile(doc,doc.with_suffix('.bak'))
+        tmp.replace(doc)
+        return str(data['revision']).encode()
+def load_canvas():
+    # writer/seq stay on the server: a page that sends the project back must not inherit them.
+    with gate:
+        if not doc.exists():return b'null'
+        data=json.loads(doc.read_bytes())
+    return json.dumps({k:v for k,v in data.items() if k not in ('writer','seq')},ensure_ascii=False).encode()
+def slices(data):
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,'w') as archive:
+        for j,s in enumerate(data):
+            archive.writestr(f'{j+1:04}.png',base64.b64decode(s.split(',')[1]))
+    return buf.getvalue()
+
+
+import sqlite3
+from contextlib import closing
+library=root/'library'/'assets.sqlite3'
+def assets(p=None,key=None):
+    with closing(sqlite3.connect(library,timeout=30)) as db,db:
+        db.execute('CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, meta TEXT, thumb TEXT, image BLOB)')
+        if key:
+            return db.execute('SELECT image FROM items WHERE id=?',(key,)).fetchone()[0]
+        if p is None:
+            return json.dumps([dict(json.loads(meta),thumb=thumb) for meta,thumb in db.execute('SELECT meta,thumb FROM items ORDER BY rowid DESC')]).encode()
+        action=p['action']
+        if action=='create':
+            pic=readpic(p['image'])
+            if pic.width*pic.height>40000000:raise ValueError('image too large')
+            pic=pic.convert('RGBA')
+            if not pic.getbbox():raise ValueError('empty')
+            buf=io.BytesIO()
+            pic.save(buf,'PNG')
+            k=uuid.uuid4().hex
+            meta=dict(id=k,w=pic.width,h=pic.height,created=datetime.datetime.now().isoformat(timespec='seconds'),fav=False,trash=False)
+            for field in ('name','category','tags','prompt','seed','strength','stylePower','kind','settings58','instruction','denoise','scale','angle','fx','fy','blend','alpha'):
+                if field in p:meta[field]=p[field]
+            pic.thumbnail((240,220))
+            db.execute('INSERT INTO items VALUES(?,?,?,?)',(k,json.dumps(meta),encode(pic),buf.getvalue()))
+        elif action=='update':
+            k=p['id']
+            meta=json.loads(db.execute('SELECT meta FROM items WHERE id=?',(k,)).fetchone()[0])
+            for field in ('name','category','tags','fav','trash'):
+                if field in p:meta[field]=p[field]
+            db.execute('UPDATE items SET meta=? WHERE id=?',(json.dumps(meta),k))
+        else:raise ValueError('action')
+        return json.dumps(meta).encode()
+
+
+brushfile=root/'library'/'brushes.json'
+def brushdb(data=None):
+    with gate:
+        current=json.loads(brushfile.read_bytes()) if brushfile.exists() else dict(revision=0,items=[],stars=[])
+        if data is None:return json.dumps(current).encode()
+        if current['revision']!=data.get('revision') or len(data['items'])>500:raise ValueError('reload')
+        data['revision']+=1
+        encoded=json.dumps(data,ensure_ascii=False).encode()
+        if len(encoded)>2000000:raise ValueError('too large')
+        tmp=brushfile.with_suffix('.tmp')
+        tmp.write_bytes(encoded)
+        if brushfile.exists():shutil.copyfile(brushfile,brushfile.with_suffix('.bak'))
+        tmp.replace(brushfile)
+        return encoded
+
+
+presetfile=root/'library'/'p-manga.json'
+def preset():
+    # Model, LoRA and P11 picture used by Layer AI. Copied once from the history record it came from,
+    # so deleting history can no longer stop generation. Without either, generation works without P11.
+    with gate:
+        if presetfile.exists():return presetfile.read_bytes()
+        source=history/'8e1625774d9448b780da011d4cad6a1c.json'
+        if not source.exists():return json.dumps(dict(model='animagine.safetensors',lora='LineAniRedmondV2-Lineart-LineAniAF.safetensors',style='')).encode()
+        record=json.loads(source.read_bytes())
+        out=json.dumps({k:record.get(k,'') for k in ('model','lora','style')}).encode()
+        tmp=presetfile.with_suffix('.tmp')
+        tmp.write_bytes(out)
+        tmp.replace(presetfile)
+        return out
+
+
+class Handler(BaseHTTPRequestHandler):
+    def handle_route(self):
+        if self.headers.get('Host')!='127.0.0.1:18784':return self.send_error(403)
+        try:
+            typ='text/plain; charset=utf-8'
+            if self.command=='POST':
+                if self.headers.get('Origin')!='http://127.0.0.1:18784':return self.send_error(403)
+                raw=self.rfile.read(int(self.headers['Content-Length']))
+                data=json.loads(raw)
+                if self.path=='/brushes':out=brushdb(data)
+                elif self.path=='/assets':out=assets(data)
+                elif self.path=='/canvas':out=store_canvas(data)
+                elif self.path=='/slices':out=slices(data);typ='application/zip'
+                elif self.path=='/cut':out=cut(data)
+                elif self.path=='/detail':out=detail(data)
+                elif self.path=='/save':
+                    tmp=project.with_suffix('.tmp')
+                    tmp.write_bytes(raw)
+                    if project.exists():shutil.copyfile(project,project.with_suffix('.bak'))
+                    tmp.replace(project)
+                    out=b'ok'
+                elif self.path=='/export':
+                    out=export(data)
+                    typ='application/zip'
+                elif self.path=='/generate':out=run(data)
+                elif self.path=='/repair':out=repair(data)
+                elif self.path=='/ink':out=ink(data['raw'],data['level']).encode()
+                else:return self.send_error(404)
+            elif self.path=='/':
+                typ='text/html; charset=utf-8'
+                out=Path('v058/index.html').read_bytes()
+            elif self.path=='/ai':
+                typ='text/html; charset=utf-8'
+                out=Path('v058/ai.html').read_bytes()
+            elif self.path=='/canvas':out=load_canvas()
+            elif re.fullmatch('/tile/[a-f0-9]{64}',self.path):
+                typ='image/png'
+                out=(folder/(self.path[6:]+'.png')).read_bytes()
+            elif self.path=='/brushes':out=brushdb()
+            elif self.path=='/assets':out=assets()
+            elif re.fullmatch('/assets/[a-f0-9]{32}',self.path):
+                typ='image/png'
+                out=assets(key=self.path[8:])
+            elif self.path=='/preset':out=preset()
+            elif self.path=='/models':out=json.dumps(dict(model=models('checkpoints'),lora=models('loras'))).encode()
+            elif self.path=='/history':out=json.dumps(listing()).encode()
+            elif re.fullmatch('/history/[a-z0-9_]+',self.path):out=(history/(self.path.split('/')[-1]+'.json')).read_bytes()
+            elif self.path=='/load':out=project.read_bytes() if project.exists() else b'null'
+            elif self.path=='/status':
+                try:out=api('system_stats')['devices'][0]['name'].encode()
+                except OSError:
+                    self.send_response(503)
+                    self.end_headers()
+                    return
+            else:return self.send_error(404)
+            self.send_response(200)
+            self.send_header('Content-Type',typ)
+            self.send_header('Cache-Control','no-store')
+            self.end_headers()
+            self.wfile.write(out)
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            self.send_error(500,str(e).encode('ascii','replace').decode())
+    do_GET=do_POST=handle_route
+if __name__=='__main__':
+    srv=ThreadingHTTPServer(('127.0.0.1',18784),Handler)
+    log=open(root/'v058-ai.log','w')
+    proc=subprocess.Popen([sys.executable,'main.py','--port','18214','--disable-auto-launch','--deterministic','--input-directory',str(root/'input'),'--output-directory',str(root/'output'),'--temp-directory',str(root/'temp'),'--user-directory',str(root/'user')],cwd=comfy,stdout=log,stderr=log)
+    if '--test' not in sys.argv:webbrowser.open('http://127.0.0.1:18784')
+    try:srv.serve_forever()
+    finally:proc.terminate()
+
+
+
+
+
+
+
+
+
+
+
+
