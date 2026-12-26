@@ -229,13 +229,23 @@ on('save',save);window.onbeforeunload=e=>{if(dirty||g||busyAI){e.preventDefault(
 let brushEdit=false,paths=[],drawing=null,restoring=false
 function family(l){return l.family||l.id}
 function archive(l){let record=structuredClone(l);record.family=family(l);record.saved=Date.now();(d.versions??=[]).push(record)}
+// Layers of one family may use different coordinates: an AI picture of a turned layer is stored in page coordinates.
+// "home" (DOMMatrix a-f) leads from a layer's own coordinates to those of the first drawing. None = the same, as in all work up to 0.5.9.
+function home(l){return new DOMMatrix(l.home||[1,0,0,1,0,0])}
+// The place of old version v when it follows all that was done to layer l (move, turn, scale, flip) since.
+function placed(v,l){let m=matrix(l).multiply(home(l).inverse()).multiply(home(v)),s=Math.hypot(m.a,m.b),fx=v.fx,fy=m.a*m.d-m.b*m.c<0?-fx:fx,q=t=>+t.toFixed(9)
+return {x:q(m.e),y:q(m.f),s:q(s),r:q(Math.atan2(m.b*fx,m.a*fx)*180/Math.PI),fx,fy}}
+// Never lose a picture: when (nearly) nothing of it is on the page, move it back in, as little as possible. One that was already there stays.
+function inPage(l,v){let b=bounds(l);if(!b)return false;let p=docBox(l,b),o=docBox(v,b),seen=q=>Math.min(Math.min(q.r,d.w)-Math.max(q.x,0),Math.min(q.b,d.h)-Math.max(q.y,0))
+if(seen(p)>=Math.max(1,Math.min(32,seen(o))))return false
+let fit=(a,b,size)=>Math.max(Math.min(-a,size-b),Math.min(Math.max(-a,size-b),0)),x=fit(p.x,p.r,d.w),y=fit(p.y,p.b,d.h);l.x+=x;l.y+=y;return !!(x||y)}
 function versionList(){
 let list=$('versions');list.replaceChildren()
 ;(d.versions||[]).forEach((v,i)=>{if(family(v)===family(L()))list.add(new Option('V'+list.length+' · '+v.name+' · '+new Date(v.saved).toLocaleTimeString(),i))})
 $('historyBox').hidden=!list.length
 }
 on('recall',()=>{if(busyAI)return;let v=d.versions[+$('versions').value];if(!v)return
-candidate={...structuredClone(v),id:uid(),visible:true,locked:false,sourceId:L().id,name:v.name+' ↺'};restoring=true;$('panelAI').hidden=false;lockAI(true);paint();showAI('ตัวอย่างเวอร์ชันที่เลือก');$('review').scrollIntoView({block:'nearest'})})
+candidate={...structuredClone(v),...placed(v,L()),id:uid(),visible:true,locked:false,sourceId:L().id,name:v.name+' ↺'};let back=inPage(candidate,v);restoring=true;$('panelAI').hidden=false;lockAI(true);paint();showAI('ตัวอย่างเวอร์ชันที่เลือก'+(back?' • ภาพอยู่นอกหน้ากระดาษ จึงเลื่อนกลับเข้ามา':''));$('review').scrollIntoView({block:'nearest'})})
 function overlayMask(){
 if(!brushEdit)return
 let m=matrix(L());X.save();X.setTransform(z,0,0,z,ox,oy);X.transform(m.a,m.b,m.c,m.d,m.e,m.f)
@@ -462,7 +472,7 @@ let warning=''
 if(kind==='character'||kind==='cut'){showAI('กำลังตัดพื้นหลัง…');try{result=await (await post('/cut',{source:result})).text()}catch(e){if(kind==='cut')throw e;warning='ตัดพื้นหลังไม่ได้ • แสดงภาพพื้นขาว '}}
 let im=new Image();im.src=result;await im.decode()
 // The result is placed in document coordinates. Only a chosen region goes back into the layer's own coordinates, so the rest of the drawing keeps its pixels.
-let place=turned?{x:0,y:0,s:1,r:0,fx:1,fy:1}:{}
+let place={};if(turned){let q=home(src).multiply(m.inverse());place={x:0,y:0,s:1,r:0,fx:1,fy:1,home:[q.a,q.b,q.c,q.d,q.e,q.f]}}
 if(turned&&$('crop57').value==='manual'){let c=canvas(area.r-area.x,area.b-area.y),x=ctx(c),q=m.inverse();x.translate(-area.x,-area.y);x.transform(q.a,q.b,q.c,q.d,q.e,q.f);x.drawImage(im,b.x,b.y);im=c;b=area;w=c.width;h=c.height;place={}}
 // The AI drew a new picture: a faint sketch does not make it faint. Cutting the background keeps the user's own drawing, so it keeps its opacity.
 let out={...src,...place,alpha:kind==='cut'?src.alpha:100,id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id,instruction:undefined,repairSeed:undefined,denoise:undefined} // a new picture has no repair values

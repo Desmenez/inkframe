@@ -112,6 +112,42 @@ test('T1.11 a picture made from a faint sketch has opacity 100%, the sketch stay
 test('T1.12 repairing and cutting the background keep the opacity of the drawing [A4]',async()=>{
  await reset(make({...pose.plain,alpha:35},F));let c=await repair([{x:320,y:500},{x:340,y:620}]);check(c.alpha===35,'repair '+c.alpha);$('cancelAI').click();$('exitMask').click()
  for(let o of [pose.plain,pose['flip X']]){await reset(make({...o,alpha:35},F));c=await run({kind:'cut',crop:'all'});check(c.alpha===35&&L().alpha===35,'cut '+c.alpha);$('cancelAI').click()}})
+// old versions: the mock AI returns the sketch, so an old version and the current picture must cover each other
+const old=i=>{if(candidate)$('cancelAI').click();let o=[...$('versions').options].find(o=>+o.value===i);check(o,'version '+i+' is not offered');$('versions').value=i;$('recall').click();check(candidate&&JSON.stringify(candidate.tiles)===JSON.stringify(d.versions[i].tiles),'not the chosen version');return candidate}
+const accept=async()=>{$('accept').click();check(await until(()=>!dirty,4000),'not saved');return L()}
+const cover=async(a,l,info)=>{let b=await shot([l]),k=near(a,b)+near(b,a);check(a.m>1500&&!k,info+': '+k+' px differ')}
+const set=(id,v)=>{$(id).value=v;$(id).onchange({target:$(id)})}
+for(let [name,o] of Object.entries(pose))test('T1.13 old version, nothing moved: back at the very same place: '+name+' [H1]',async()=>{
+ await reset(make(o,F));let src=structuredClone(L()),a=await shot([src]);await run({crop:'all'});await accept()
+ let k=differ(a,await shot([old(0)]));check(!k,'sketch: '+k+' px differ');await accept();k=differ(a,await shot([old(1)]));check(!k,'AI picture: '+k+' px differ')
+ await accept();await cover(a,old(0),'sketch again')})
+for(let [name,o] of Object.entries(pose))test('T1.14 old version follows a moved layer: '+name+' [H1]',async()=>{
+ await reset(make(o,F));let src=structuredClone(L());await run({crop:'all'});await accept();edit(()=>{L().x+=-64;L().y+=130})
+ await cover(await shot([{...src,x:src.x-64,y:src.y+130}]),old(0),'sketch');let was=JSON.stringify(d);await accept()
+ $('undo').click();check(JSON.stringify(d)===was,'undo');$('redo').click();await save()
+ d=await server();n=1;await cover(await shot([{...src,x:src.x-64,y:src.y+130}]),d.layers[2],'after saving and opening');n=2;edit(()=>{L().x+=40;L().y-=22})
+ await cover(await shot([{...src,x:src.x-24,y:src.y+108}]),old(1),'AI picture after a second move')})
+for(let [name,o] of Object.entries(pose))test('T1.15 old version follows turn, scale and flip, also over two AI pictures: '+name+' [H1]',async()=>{
+ await reset(make(o,F));edit(()=>{L().x+=700-pivot(L()).x;L().y+=1400-pivot(L()).y});await run({crop:'all'});await accept();set('angle',40);set('scale',60);$('flipX').click()
+ let a=await shot([L()]);await cover(a,old(0),'sketch');$('cancelAI').click();await run({crop:'all'});await accept()
+ for(let i of [0,1,2,3])await cover(a,old(i),'version '+i);$('cancelAI').click();$('flipY').click();set('angle',-75);edit(()=>L().y+=300);a=await shot([L()])
+ for(let i of [0,1,2,3])await cover(a,old(i),'after more changes, version '+i)})
+test('T1.16 old version after a repair, a chosen region and Copy [H1]',async()=>{
+ await reset(make(pose['rotate+flip+scale'],F));await run({crop:'all'});await accept();edit(()=>L().y+=90);await repair([{x:700,y:1100},{x:720,y:1160}]);await accept()
+ set('angle',20);let a=await shot([L()]);await cover(a,old(0),'after a repair');$('cancelAI').click();let b=inkBox(L()),c=bounds(L());region57={...c,id:L().id};await run({crop:'manual'});await accept();await cover(a,old(0),'after a chosen region');$('cancelAI').click()
+ $('copy').click();edit(()=>L().x-=120);await cover(await shot([L()]),old(0),'copy')})
+test('T1.17 work of 0.5.9, without a reference: old version follows the current layer [H1]',async()=>{
+ for(let o of Object.values(pose)){await reset(make(o,F));let src=structuredClone(L()),out={...structuredClone(src),id:uid(),family:src.id,name:'T · AI'}
+ edit(()=>{archive(src);archive(out);L().visible=false;d.layers.push(out);n=1});await cover(await shot([src]),old(0),'not moved');$('cancelAI').click()
+ edit(()=>{L().x+=33;L().y-=70});await cover(await shot([{...src,x:src.x+33,y:src.y-70}]),old(0),'moved');$('cancelAI').click();set('angle',(L().r+90)%360);set('scale',50);await cover(await shot([L()]),old(0),'turned')
+ $('cancelAI').click();check(!('home' in L()),'old work was rewritten')}})
+test('T1.18 an old version never lands outside the page, a faraway one stays when nothing moved [H1]',async()=>{
+ let dot=x=>x.fillRect(20,20,100,100);for(let [dx,dy] of [[-700,0],[0,-900],[-700,-900],[-90,0]]){await reset(make({},dot));let src=structuredClone(L()),out={...make({},x=>x.fillRect(20,20,1200,1200)),family:src.id}
+ edit(()=>{archive(src);archive(out);L().visible=false;d.layers.push(out);n=1});edit(()=>{L().x+=dx;L().y+=dy});let was=JSON.stringify(d),c=old(0),s=await shot([c]);check(s.m===2500,'only '+s.m+' of 2500 px are on the page at '+[dx,dy])
+ check(/เลื่อนกลับ/.test($('notice').textContent),'not told: '+$('notice').textContent);await accept();$('undo').click();check(JSON.stringify(d)===was,'undo')
+ $('redo').click();let a=await shot([L()]);await cover(a,old(0),'same version again')
+ $('cancelAI').click()}
+ await reset(make({x:-110,y:40},dot));let src=structuredClone(L());await run({crop:'all'});await accept();let c=old(0);check(c.x===-110&&c.y===40,'moved without need to '+[c.x,c.y])})
 
 // ---------- T2 saving ----------
 const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}
