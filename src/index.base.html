@@ -197,7 +197,7 @@ function snapshot(){return {d:structuredClone(d),n}}
 function mark(){undo.push(snapshot());if(undo.length>40)undo.shift();redo=[]}
 function collect(){let ids=new Set();for(let doc of [d,...undo.map(v=>v.d),...redo.map(v=>v.d)])for(let l of [...doc.layers,...(doc.versions||[])])for(let map of [l.tiles,l.mask])for(let t of Object.values(map))ids.add(t.id);for(let id of images.keys())if(!ids.has(id)){images.delete(id);files.delete(id)}}
 function finish(){collect();dirty=true;version++;refresh();clearTimeout(timer);timer=setTimeout(save,650);say('กำลังบันทึก…')}
-function edit(f){mark();f();finish()}
+function edit(f){endInk();mark();f();finish()}
 function back(a,b){if(!a.length||g)return;b.push(snapshot());({d,n}=a.pop());mode='';finish()}
 on('undo',()=>back(undo,redo));on('redo',()=>back(redo,undo))
 async function post(path,data){let r=await fetch(path,{method:'POST',body:JSON.stringify(data)});if(!r.ok)throw Object.assign(Error(path),{reason:r.statusText});return r}
@@ -827,6 +827,10 @@ if(!i)continue
 let q=line[i-1],h=radius(q),len=Math.hypot(p.x-q.x,p.y-q.y)||1,u=(p.y-q.y)/len,v=(q.x-p.x)/len
 x.moveTo(q.x+h*u,q.y+h*v);x.lineTo(p.x+r*u,p.y+r*v);x.lineTo(p.x-r*u,p.y-r*v);x.lineTo(q.x-h*u,q.y-h*v);x.closePath()}
 x.fill()}
+// Layers can be picked, added, copied or deleted while the pen is still down: the ink stroke ends first, on its own layer.
+function endInk(e){if(!g?.ink)return
+let field=e?.type==='change'&&e.target.type!=='file'&&e.target,v=field.value;C.onlostpointercapture();if(field)field.value=v} // the end of a stroke shows the old values again: keep the new one
+for(let k of ['click','change'])window.addEventListener(k,endInk,true)
 function penPoint(e,end=false){
 let l=L(),raw=local(l,point(e)),path=g.ink,last=path.at(-1),cfg=penSet(),k=end?0:cfg[2]/100
 let x=last?last.x*k+raw.x*(1-k):raw.x,y=last?last.y*k+raw.y*(1-k):raw.y,len=last?Math.hypot(x-last.x,y-last.y):0

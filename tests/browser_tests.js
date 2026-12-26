@@ -301,6 +301,29 @@ test('T1.34 old versions keep the blend mode they had, also AI pictures of older
  edit(()=>L().name='touched');await save();check((await server()).layers.map(l=>l.blend).join()==='source-over,multiply,multiply','changed by saving')
  await run({crop:'all'});await accept();check(L().blend==='source-over'&&d.layers[2].blend==='multiply','a new picture from an old one: '+L().blend)})
 
+// a layer action while the pen is still down: the stroke ends on its own layer, then the action is done, and the program goes on
+const during={
+ 'click on another layer':()=>$('list').children[0].click(),'add a layer':()=>$('add').click(),'copy the layer':()=>$('copy').click(),'delete the layer':()=>$('del').click(),'move the layer up':()=>$('up').click(),
+ 'hide the layer':()=>$('list').children[1].querySelector('button').click(),'lock the layer':()=>$('lock').click(),
+ 'change the opacity':()=>{$('alpha').value=40;$('alpha').dispatchEvent(new Event('change',{bubbles:true}))},'drop a layer row':()=>{let v=new DataTransfer();v.setData('text/x-inkframe-layer',L().id);$('list').children[0].dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:v}))},
+ 'a picture that arrives late':()=>insert(layer('late')),'pick another tool':()=>choose55('Move'),'click undo':()=>{$('undo').disabled=false;$('undo').click()}}
+const boxOf0=l=>Object.entries(l.tiles).map(([k,t])=>k+':'+t.box).sort().join(' '),choose55=t=>document.querySelector('#rail button[data-tool="'+t+'"]').click()
+for(let t of ['Eraser','G-Pen'])test('T1.35 '+t+': a layer action before the pen is lifted neither freezes nor touches another layer [B2]',async()=>{
+ let keep=size;try{for(let drawn of [true,false])for(let [name,act] of Object.entries(during)){
+  await reset(make({},F));let first=L(),id=first.id;edit(()=>{d.layers.push(Object.assign(layer('empty'),{x:5}));n=0});await save();choose(t);size=200;undo=[];redo=[];refresh()
+  let at=(type,q)=>{q=world(first,...q);fire(type,{x:q.x*z+ox,y:q.y*z+oy})},was=boxOf(first),bad=null,note=e=>{bad??=e.message;e.preventDefault()},find=k=>d.layers.find(l=>l.id===k),other=d.layers[1].id
+  window.addEventListener('error',note);try{at('pointerdown',[700,940]);for(let x of [720,740,760])at('pointermove',[x,940]);if(drawn)penRender();act();for(let x of [790,820,850])at('pointermove',[x,1100]);at('pointerup',[850,1100]);at('lostpointercapture',[850,1100])}finally{window.removeEventListener('error',note)}
+  let at0=name+(drawn?': ':' (before the next frame): ');check(!bad,at0+bad);check(!g,at0+'the stroke never ended')
+  for(let l of d.layers)if(t==='Eraser'&&Object.keys(l.tiles).length)check(boxOf(l)===inkOf(l),at0+l.name+' box '+boxOf(l)+', ink '+inkOf(l))
+  check(!Object.keys(find(other).tiles).length,at0+'other layer got ink')
+  if(name!=='delete the layer'&&name!=='click undo'){check(boxOf(find(id))!==was,at0+'the stroke is lost');if(t==='G-Pen')check(boxOf(find(id)).split(',')[3]<1060,at0+'drawn on after the action: '+boxOf(find(id)))}
+  let count={'add a layer':3,'copy the layer':3,'a picture that arrives late':3,'delete the layer':1}[name]||2;check(d.layers.length===count,at0+'the action was not done: '+d.layers.length+' layers')
+  if(name==='change the opacity')check(find(id).alpha===40,at0+'opacity '+find(id).alpha)
+  await save();check(!dirty,at0+'not saved');check(JSON.stringify((await server()).layers.map(l=>[l.id,boxOf0(l)]))===JSON.stringify(d.layers.map(l=>[l.id,boxOf0(l)])),at0+'saved something else')
+  while(undo.length)$('undo').click();check(d.layers.length===2&&boxOf(find(id))===was,at0+'undo of all: '+boxOf(find(id)));let steps=redo.length;check(steps===(['click on another layer','pick another tool','click undo'].includes(name)?1:2),at0+steps+' undo steps')
+  $('redo').click();check(boxOf(find(id))!==was&&d.layers.length===2,at0+'redo of the stroke');if(t==='Eraser')check(boxOf(find(id))===inkOf(find(id)),at0+'redo box '+boxOf(find(id))+', ink '+inkOf(find(id)))
+  choose('Lasso');check(tool==='Lasso',at0+'the tools are dead')}}finally{size=keep;choose('G-Pen')}})
+
 // ---------- T2 saving ----------
 const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}
 const fire=(type,p,o={})=>C.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'mouse',button:0,buttons:1,...at(p),...o}))
