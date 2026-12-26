@@ -20,7 +20,7 @@ def serve(folder, port, results, done):
     s = boxes.load(folder)
     page = folder / 'v058' / 'index.html'
     page.write_text(page.read_text('utf8') + '\n<script>' + (here / 'browser_tests.js').read_text('utf8') + '</script>', 'utf8')
-    fault, held = {'canvas': None}, {}
+    fault, asked, held = {'canvas': None}, {}, {}
 
     class Lost:                                    # the reply never reaches the browser
         def write(self, b): return len(b)
@@ -36,6 +36,9 @@ def serve(folder, port, results, done):
             self.close_connection = True
             try: self.connection.shutdown(socket.SHUT_RDWR)
             except OSError: pass
+        def do_GET(self):
+            asked[self.path] = asked.get(self.path, 0) + 1
+            return self.reply(json.dumps(asked).encode()) if self.path == '/__asked' else self.handle_route()
         def do_POST(self):
             size = int(self.headers['Content-Length'])
             if self.path == '/__result':

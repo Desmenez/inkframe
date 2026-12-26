@@ -247,6 +247,22 @@ test('T5.7 a tile that failed once is loaded again later',async()=>{
  images.delete(id);HTMLImageElement.prototype.decode=()=>Promise.reject(new Error('offline'))
  try{await fetchTile(id).catch(()=>{})}finally{HTMLImageElement.prototype.decode=decode}
  let ok=await Promise.race([fetchTile(id).then(()=>true,()=>false),sleep(3000)]);pending.delete(id);check(ok,'the failed request is kept, no new attempt')})
+const asked=async id=>(await (await realFetch('/__asked')).json())['/tile/'+id]||0
+async function lose(){ // one picture on the screen, its file gone, nothing in memory
+ await reset(make({},x=>x.fillRect(300,300,100+lose.n++,150)));fit();let id=(await server()).layers[0].tiles['0,0'].id // new art each time: a browser may reuse a picture it has loaded before
+ await file(id+'.png','hide');let before=await asked(id);L().tiles={'0,0':{...L().tiles['0,0'],id}};return [id,before]}
+lose.n=0
+test('T5.9 a missing file is not requested over and over, and appears by itself when it is back',async()=>{
+ let [id,start]=await lose(),shown=()=>images.has(id)
+ try{for(let i=0;i<70;i++){schedule();await sleep(50)}
+  let n=await asked(id)-start;check(n>=2,'no new attempt in 3.5 s');check(n<=3,n+' requests in 3.5 s');check(!shown(),'setup')
+ }finally{await file(id+'.png','restore')}
+ check(await until(shown,6000),'still missing 6 s after the file came back');check((await shot(d.layers)).m>500,'picture not drawn')})
+test('T5.10 an action by the user tries a missing file at once, one request each',async()=>{
+ let [id]=await lose();paint();await until(()=>failed.has(id),2000);let start=await asked(id)
+ try{for(let i=0;i<3;i++)check(await fetchTile(id).then(()=>false,()=>true),'missing file reported as loaded');let n=await asked(id)-start;check(n===3,n+' requests for 3 actions')
+ }finally{await file(id+'.png','restore')}
+ check(await fetchTile(id).then(()=>true,()=>false),'not loaded after the file came back');check(!failed.has(id),'failure still remembered')})
 
 // ---------- run ----------
 try{

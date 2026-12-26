@@ -157,7 +157,13 @@ function bounds(l){let a=Object.keys(l.tiles);if(!a.length)return null;let x=Inf
 for(let k of a){let [i,j]=k.split(',').map(Number),v=l.tiles[k].box||[0,0,T,T];x=Math.min(x,i*T+v[0]);y=Math.min(y,j*T+v[1]);r=Math.max(r,i*T+v[2]);b=Math.max(b,j*T+v[3])}return {x,y,r,b,cx:(x+r)/2,cy:(y+b)/2}}
 function pivot(l){let b=bounds(l);return b?world(l,b.cx,b.cy):{x:l.x,y:l.y}}
 function transform(f){if(L().locked)return;edit(()=>{let l=L(),p=pivot(l);f(l);let q=pivot(l);l.x+=p.x-q.x;l.y+=p.y-q.y})}
-function fetchTile(id){if(images.has(id))return Promise.resolve(images.get(id));if(!pending.has(id)){let im=new Image();im.src='/tile/'+id;pending.set(id,im.decode().then(()=>{images.set(id,im);pending.delete(id);schedule();return im}).catch(e=>{say('โหลดภาพบางส่วนไม่ได้');throw e}))}return pending.get(id)}
+// A failed tile can be asked for again. Redrawing the screen (auto) waits 2, 4, 8 ... 60 s between attempts; an action by the user tries at once.
+const failed=new Map()
+function fetchTile(id,auto=false){if(images.has(id))return Promise.resolve(images.get(id))
+let past=failed.get(id);if(!pending.has(id)){if(auto&&past&&performance.now()<past.next)return Promise.resolve()
+let im=new Image();im.src='/tile/'+id;pending.set(id,im.decode().then(()=>{images.set(id,im);pending.delete(id);failed.delete(id);schedule();return im}).catch(e=>{pending.delete(id)
+let count=(past?.count||0)+1,wait=Math.min(60000,1000*2**count);failed.set(id,{count,next:performance.now()+wait});setTimeout(schedule,wait+20);if(!auto||count===1)say('โหลดภาพบางส่วนไม่ได้');throw e}))}
+return auto?pending.get(id).catch(()=>{}):pending.get(id)}
 function composite(l,k){let im=images.get(l.tiles[k].id),m=l.mask[k]&&images.get(l.mask[k].id);if(!m)return im
 let c=canvas(),x=ctx(c);x.drawImage(im,0,0);x.globalCompositeOperation='destination-out';x.drawImage(m,0,0);return c}
 function render(x,w,h,s,tx,ty,ls=d.layers,screen=false,alpha=false){
@@ -168,7 +174,7 @@ for(let l of ls){if(!l.visible)continue
 let m=matrix(l);x.save();x.transform(m.a,m.b,m.c,m.d,m.e,m.f);x.globalAlpha=l.alpha/100;x.globalCompositeOperation=l.blend
 for(let [k,v] of Object.entries(l.tiles)){let [i,j]=k.split(',').map(Number),u=i*T,a=j*T,p=world(l,u+T/2,a+T/2),r=T*l.s*s*.71
 if(p.x*s+tx+r<0||p.x*s+tx-r>w||p.y*s+ty+r<0||p.y*s+ty-r>h)continue
-let missing=false;for(let t of [v,l.mask[k]])if(t&&!images.has(t.id)){waits.push(fetchTile(t.id));missing=true}
+let missing=false;for(let t of [v,l.mask[k]])if(t&&!images.has(t.id)){waits.push(fetchTile(t.id,screen));missing=true}
 if(!missing)x.drawImage(composite(l,k),u,a)}
 x.restore()}
 if(screen&&show){x.setLineDash([6/s,5/s]);x.strokeStyle='#358dc5';x.lineWidth=1/s;for(let j=d.slice;j<d.h;j+=d.slice){x.beginPath();x.moveTo(0,j);x.lineTo(d.w,j);x.stroke()}}
