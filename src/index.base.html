@@ -519,9 +519,10 @@ for(let k of ['mask','restore'])$(k).classList.toggle('on',mode===k)
 $('undo').disabled=!undo.length;$('redo').disabled=!redo.length
 let b=bounds(l);$('info').textContent=(b?Math.round((b.r-b.x)*l.s)+' × '+Math.round((b.b-b.y)*l.s)+' px':'ชั้นว่าง')+(l.seed!=null?' • Seed '+l.seed:'')+(l.group?'\nShift + ย้าย / ซ่อนทั้งกลุ่ม':'');paint()}
 function move(i,j){if(d.layers[i]&&d.layers[j])edit(()=>{d.layers.splice(j,0,d.layers.splice(i,1)[0]);n=j})}
-function insert(l){edit(()=>{mode='';d.layers.splice(++n,0,l)});$('list').querySelector('.active').scrollIntoView({block:'nearest'})}
+function insert(l,more){edit(()=>{mode='';d.layers.splice(++n,0,l);more?.()});$('list').querySelector('.active').scrollIntoView({block:'nearest'})}
 on('add',()=>insert(layer('Layer '+(d.layers.length+1))))
-on('copy',()=>insert({...structuredClone(L()),name:L().name+' copy',id:uid(),locked:false}))
+// A copy gets the old versions as well, as a history of its own (the picture files are shared).
+on('copy',()=>{let l=L(),id=uid(),past=(d.versions||[]).filter(v=>family(v)===family(l));insert({...structuredClone(l),name:l.name+' copy',id,family:null,locked:false},()=>{if(past.length)d.versions.push(...past.map(v=>({...structuredClone(v),id:uid(),family:id})))})})
 on('up',()=>move(n,n+1));on('down',()=>move(n,n-1))
 on('del',()=>edit(()=>{d.layers.splice(n,1);n=Math.min(n,d.layers.length-1);mode=''}))
 on('lock',()=>edit(()=>L().locked=!L().locked))

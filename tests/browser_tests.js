@@ -135,7 +135,7 @@ for(let [name,o] of Object.entries(pose))test('T1.15 old version follows turn, s
 test('T1.16 old version after a repair, a chosen region and Copy [H1]',async()=>{
  await reset(make(pose['rotate+flip+scale'],F));await run({crop:'all'});await accept();edit(()=>L().y+=90);await repair([{x:700,y:1100},{x:720,y:1160}]);await accept()
  set('angle',20);let a=await shot([L()]);await cover(a,old(0),'after a repair');$('cancelAI').click();let b=inkBox(L()),c=bounds(L());region57={...c,id:L().id};await run({crop:'manual'});await accept();await cover(a,old(0),'after a chosen region');$('cancelAI').click()
- $('copy').click();edit(()=>L().x-=120);await cover(await shot([L()]),old(0),'copy')})
+ $('copy').click();edit(()=>L().x-=120);await cover(await shot([L()]),old(+$('versions').options[0].value),'copy')})
 test('T1.17 work of 0.5.9, without a reference: old version follows the current layer [H1]',async()=>{
  for(let o of Object.values(pose)){await reset(make(o,F));let src=structuredClone(L()),out={...structuredClone(src),id:uid(),family:src.id,name:'T · AI'}
  edit(()=>{archive(src);archive(out);L().visible=false;d.layers.push(out);n=1});await cover(await shot([src]),old(0),'not moved');$('cancelAI').click()
@@ -198,6 +198,23 @@ test('T1.23 a click with Move changes nothing and keeps Redo, a drag is one step
  let x=L().x,y=L().y;fire('pointerdown',{x:400,y:400});fire('pointermove',{x:430,y:400});fire('pointermove',{x:430,y:460});up({x:430,y:460})
  check(Math.abs(L().x-x-30/z)<1e-6&&Math.abs(L().y-y-60/z)<1e-6,'moved to '+[L().x,L().y]);check(undo.length===1&&!redo.length&&dirty,'a drag must be one step: '+undo.length)
  $('undo').click();check(L().x===x&&L().y===y,'undo');$('redo').click();check(L().y>y,'redo');await save();check((await server()).layers[0].y===L().y,'not saved');choose('G-Pen')})
+
+const offered=()=>[...$('versions').options].map(o=>+o.value),pictures=l=>JSON.stringify(Object.values(l.tiles).map(t=>t.id))
+test('T1.24 a copy has a history of its own: old versions stay, new ones do not mix [C1]',async()=>{
+ await reset(make({x:50,y:400},F));await run({crop:'all'});await accept();let origin=L().id,a=offered(),was=a.map(i=>pictures(d.versions[i]));check(a.length===2,'setup: '+a.length+' versions')
+ let before=JSON.stringify(d);$('copy').click();let copy=L().id,b=offered();check(b.length===2&&!b.some(i=>a.includes(i)),'the copy offers '+b+', the original '+a);check(b.map(i=>pictures(d.versions[i])).join()===was.join(),'other old versions than the original')
+ $('undo').click();check(JSON.stringify(d)===before,'undo leaves something behind');$('redo').click();n=d.layers.findIndex(l=>l.id===copy);refresh()
+ edit(()=>L().x+=200);await run({crop:'all'});await accept();check(offered().length===4,'the copy has '+offered().length+' versions after another picture')
+ n=d.layers.findIndex(l=>l.id===origin);refresh();check(offered().join()===a.join(),'the original now offers '+offered())
+ await run({crop:'all'});await accept();check(offered().length===4,'original: '+offered().length)
+ await save();d=await server();n=d.layers.findIndex(l=>l.id===copy);refresh();check(offered().length===4,'after opening again: '+offered().length)
+ let s=await shot([{...L(),visible:true}]);for(let i of offered().slice(0,2))await cover(s,old(i),'old version '+i+' of the copy');$('cancelAI').click()
+ $('copy').click();check(offered().length===4,'copy of a copy: '+offered().length)})
+test('T1.25 copies: a layer without old versions, and a project whose copy still shares its history [C1]',async()=>{
+ await reset(make({x:50,y:400},F));$('copy').click();check(!offered().length&&$('historyBox').hidden&&!d.versions.length,'versions out of nothing')
+ delete d.versions;$('copy').click();check(d.layers.length===3,'project without a version list');await save();check(!dirty,'not saved')
+ await reset(make({x:50,y:400},F));await run({crop:'all'});await accept();edit(()=>d.layers.push({...structuredClone(L()),id:uid(),name:'copy by 0.5.9'}));await save();let was=JSON.stringify((await server()).versions)
+ await start();check(d.layers.length===3&&JSON.stringify(d.versions)===was,'the old project was rewritten');n=2;refresh();check(offered().length===2,'old copy: '+offered().length);let s=await shot([L()]);await cover(s,old(0),'old copy');$('cancelAI').click()})
 
 // ---------- T2 saving ----------
 const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}
