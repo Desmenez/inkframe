@@ -501,8 +501,8 @@ let im=new Image();im.src=result;await im.decode()
 // The result is placed in document coordinates. Only a chosen region goes back into the layer's own coordinates, so the rest of the drawing keeps its pixels.
 let place={};if(turned){let q=home(src).multiply(m.inverse());place={x:0,y:0,s:k,r:0,fx:1,fy:1,home:[q.a,q.b,q.c,q.d,q.e,q.f]}}
 if(turned&&$('crop57').value==='manual'){let c=canvas(area.r-area.x,area.b-area.y),x=ctx(c),q=m.inverse();x.translate(-area.x,-area.y);x.transform(q.a,q.b,q.c,q.d,q.e,q.f);x.drawImage(im,b.x,b.y);im=c;b=area;w=c.width;h=c.height;place={}}
-// The AI drew a new picture: a faint sketch does not make it faint, and it is always Normal. Cutting the background keeps the user's own drawing, so it keeps its opacity and blend mode.
-let out={...src,...place,alpha:kind==='cut'?src.alpha:100,blend:kind==='cut'?src.blend:'source-over',id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id,instruction:undefined,repairSeed:undefined,denoise:undefined} // a new picture has no repair values
+// The AI drew a new picture: a faint sketch does not make it faint, and it is Normal. With a chosen region the result also holds the rest of the sketch: it keeps the blend mode of the sketch, so the page outside the region looks the same. Cutting the background keeps the user's own drawing, so it keeps its opacity and blend mode.
+let out={...src,...place,alpha:kind==='cut'?src.alpha:100,blend:kind==='cut'||$('crop57').value==='manual'?src.blend:'source-over',id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id,instruction:undefined,repairSeed:undefined,denoise:undefined} // a new picture has no repair values
 for(let i=Math.floor(b.x/T);i<Math.ceil(b.r/T);i++)for(let j=Math.floor(b.y/T);j<Math.ceil(b.b/T);j++){
 let c=canvas(),u=b.x-i*T,v=b.y-j*T;ctx(c).drawImage(im,u,v)
 put(out.tiles,[i,j],c,[Math.max(0,u),Math.max(0,v),Math.min(T,u+w),Math.min(T,v+h)])}
