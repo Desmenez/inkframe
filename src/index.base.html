@@ -413,6 +413,9 @@ return {l:Math.max(0,box.l*cell-px),t:Math.max(0,box.t*cell-py),r:Math.min(w,box
 subject57()
 
 
+// A flipped, turned or scaled layer goes to the AI the way the screen shows it. The box is in whole document px: "rect" of AiFrame, docs/V06-INTERFACE.md section 3.
+function docBox(l,b){let p=[[b.x,b.y],[b.r,b.y],[b.x,b.b],[b.r,b.b]].map(v=>world(l,...v)),e=1e-6,xs=p.map(v=>v.x),ys=p.map(v=>v.y)
+return {x:Math.floor(Math.min(...xs)+e),y:Math.floor(Math.min(...ys)+e),r:Math.ceil(Math.max(...xs)-e),b:Math.ceil(Math.max(...ys)-e)}}
 async function generateAI(){
 if(busyAI||g||exporting)return
 let src=L(),b=bounds(src)
@@ -431,10 +434,15 @@ await Promise.all(render(...args));render(...args)
 if(!ctx(crop).getImageData(0,0,w,h).data.some((v,i)=>i%4===3&&v))throw Error('ไม่พบเส้นที่มองเห็น')
 if($('crop57').value==='smart'){let rect=smart57(crop);if(rect){
 let {l,t,r,b:bt}=rect;w=r-l;h=bt-t;let small=canvas(w,h);ctx(small).drawImage(crop,-l,-t);crop=small;b={x:b.x+l,y:b.y+t,r:b.x+r,b:b.y+bt}}}
-let result=crop.toDataURL(),prompt=$('promptAI').value.trim(),strength=+$('sk').value,stylePower=+$('power').value,historyId
+// Cutting the background of a layer that is only scaled keeps its own pixels: it already looks like the screen.
+let turned=src.r%360!==0||src.fx<0||src.fy<0||src.s!==1&&kind!=='cut',area=b,view=crop,m=matrix(src)
+if(turned){b=docBox(src,area);w=b.r-b.x;h=b.b-b.y
+if(w*h>40000000||Math.max(w,h)>16384)throw Error('ภาพบน Canvas ใหญ่เกินไป • ลดขนาดเลเยอร์หรือเลือกกรอบให้เล็กลง')
+view=canvas(w,h);let x=ctx(view);x.translate(-b.x,-b.y);x.transform(m.a,m.b,m.c,m.d,m.e,m.f);x.drawImage(crop,area.x,area.y)}
+let result=view.toDataURL(),prompt=$('promptAI').value.trim(),strength=+$('sk').value,stylePower=+$('power').value,historyId
 if(kind!=='cut'){
 let ratio=Math.max(.5,Math.min(2,w/h)),W=Math.round(Math.sqrt(921600*ratio)/64)*64,H=Math.round(Math.sqrt(921600/ratio)/64)*64,s=Math.min(W/w,H/h)*.94,dx=(W-w*s)/2,dy=(H-h*s)/2
-let input=canvas(W,H),x=ctx(input);x.fillStyle='white';x.fillRect(0,0,W,H);x.drawImage(crop,dx,dy,w*s,h*s)
+let input=canvas(W,H),x=ctx(input);x.fillStyle='white';x.fillRect(0,0,W,H);if(turned){x.setTransform(s,0,0,s,dx-b.x*s,dy-b.y*s);x.transform(m.a,m.b,m.c,m.d,m.e,m.f);x.drawImage(crop,area.x,area.y)}else x.drawImage(crop,dx,dy,w*s,h*s)
 let preset=await presetAI()
 let plan=plan57();stylePower=plan.stylePower
 let opts={...options58(preset,input.toDataURL(),seed,strength,plan),recipe:{prompt,kind,settings58:settingsAI()}}
@@ -447,7 +455,10 @@ result=c.toDataURL()}
 let warning=''
 if(kind==='character'||kind==='cut'){showAI('กำลังตัดพื้นหลัง…');try{result=await (await post('/cut',{source:result})).text()}catch(e){if(kind==='cut')throw e;warning='ตัดพื้นหลังไม่ได้ • แสดงภาพพื้นขาว '}}
 let im=new Image();im.src=result;await im.decode()
-let out={...src,id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id}
+// The result is placed in document coordinates. Only a chosen region goes back into the layer's own coordinates, so the rest of the drawing keeps its pixels.
+let place=turned?{x:0,y:0,s:1,r:0,fx:1,fy:1}:{}
+if(turned&&$('crop57').value==='manual'){let c=canvas(area.r-area.x,area.b-area.y),x=ctx(c),q=m.inverse();x.translate(-area.x,-area.y);x.transform(q.a,q.b,q.c,q.d,q.e,q.f);x.drawImage(im,b.x,b.y);im=c;b=area;w=c.width;h=c.height;place={}}
+let out={...src,...place,id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id}
 for(let i=Math.floor(b.x/T);i<Math.ceil(b.r/T);i++)for(let j=Math.floor(b.y/T);j<Math.ceil(b.b/T);j++){
 let c=canvas(),u=b.x-i*T,v=b.y-j*T;ctx(c).drawImage(im,u,v)
 put(out.tiles,[i,j],c,[Math.max(0,u),Math.max(0,v),Math.min(T,u+w),Math.min(T,v+h)])}

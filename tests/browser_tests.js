@@ -74,6 +74,34 @@ test('T1.6 AI sees the layer the way the screen shows it: flip X [A2]',async()=>
  let im=new Image();im.src=last('/generate').image;await im.decode();let w=im.width,h=im.height,c=canvas(w,h);ctx(c).drawImage(im,0,0)
  let p=ctx(c).getImageData(0,0,w,h).data,m=0,s=0,l=w,r=0;for(let i=0;i<w*h;i++)if(p[i*4]<128){let x=i%w;m++;s+=x;l=Math.min(l,x);r=Math.max(r,x+1)}
  let f=(s/m-l)/(r-l);check(Math.abs(f-a.fx)<.05,'ink balance: screen '+a.fx.toFixed(2)+', sent to AI '+f.toFixed(2)+' (mirrored)')})
+// what the AI got, mapped back onto the page: must be the picture on the screen (every pixel, not only the balance of the ink)
+const pic=async u=>{let im=new Image();im.src=u;await im.decode();return im}
+const asSeen=(im,f)=>{let c=canvas(800,1500),x=ctx(c),W=im.width,H=im.height,s=Math.min(W/(f.r-f.x),H/(f.b-f.y))*.94;x.fillStyle='white';x.fillRect(0,0,800,1500);x.scale(.5,.5);x.beginPath();x.rect(f.x,f.y,f.r-f.x,f.b-f.y);x.clip()
+ x.drawImage(im,f.x-(W-(f.r-f.x)*s)/2/s,f.y-(H-(f.b-f.y)*s)/2/s,W/s,H/s);return {p:x.getImageData(0,0,800,1500).data}}
+const inkBox=l=>{let b=bounds(l),p=[[b.x,b.y],[b.r,b.y],[b.x,b.b],[b.r,b.b]].map(v=>world(l,...v)),X=p.map(v=>v.x),Y=p.map(v=>v.y),e=1e-6;return {x:Math.floor(Math.min(...X)+e),y:Math.floor(Math.min(...Y)+e),r:Math.ceil(Math.max(...X)-e),b:Math.ceil(Math.max(...Y)-e)}}
+const near=(a,b)=>{let c=0;for(let y=2;y<1498;y++)for(let x=2;x<798;x++){let i=(y*800+x)*4,v=a.p[i]>127,hit=false;for(let q=-1;q<2&&!hit;q++)for(let r=-1;r<2;r++)if(b.p[i+(q*800+r)*4]>127===v){hit=true;break}if(!hit)c++}return c} // forgives 1 px (2 px of the page) at an edge
+const flips={'flip X':pose['flip X'],'flip Y':{x:300,y:1500,fy:-1},'rotate 30':pose['rotate 30'],'rotate 180':{x:1200,y:1500,r:180},'scale 1.4':{x:20,y:100,s:1.4},'scale .4':{x:200,y:300,s:.4},'rotate+flip+scale':pose['rotate+flip+scale'],'rotate+flip Y+scale':{x:300,y:1700,r:40,fy:-1,s:.8}}
+for(let [name,o] of Object.entries(flips))test('T1.7 sent picture and result both match the screen: '+name+' [A2]',async()=>{
+ await reset(make(o,F));let src=L(),was=freeze(src),a=await shot(d.layers),c=await run({crop:'all'}),im=await pic(last('/generate').image)
+ let k=near(a,asSeen(im,inkBox(src)))+near(asSeen(im,inkBox(src)),a);check(!k,'sent picture: '+k+' px differ from the screen')
+ k=differ(a,await shot([c]));check(!k,'result: '+k+' px differ');check([c.x,c.y,c.s,c.r,c.fx,c.fy].join()==='0,0,1,0,1,1','result is not in page coordinates')
+ $('accept').click();await until(()=>!dirty,4000);check(freeze(d.layers[0])===was,'source changed');k=differ(a,await shot([d.layers[1]]));check(!k,'accepted: '+k+' px differ')})
+test('T1.8 a moved, otherwise untouched layer sends the very same picture as before [A2]',async()=>{
+ for(let o of [{},{x:50,y:400},{x:-33.4,y:17.7}]){await reset(make(o,F));let l=L(),b=bounds(l),w=b.r-b.x,h=b.b-b.y,crop=canvas(w,h),a=[ctx(crop),w,h,1,-b.x,-b.y,[{...l,x:0,y:0}],false,true];await Promise.all(render(...a));render(...a)
+ let q=w/h,W=Math.round(Math.sqrt(921600*q)/64)*64,H=Math.round(Math.sqrt(921600/q)/64)*64,s=Math.min(W/w,H/h)*.94,c=canvas(W,H),x=ctx(c);x.fillStyle='white';x.fillRect(0,0,W,H);x.drawImage(crop,(W-w*s)/2,(H-h*s)/2,w*s,h*s)
+ let r=await run({crop:'all'});check(last('/generate').image===c.toDataURL(),'sent picture changed at '+o.x);check(r.x===l.x&&r.y===l.y,'result moved');$('cancelAI').click()}})
+test('T1.9 chosen region on a turned, flipped, scaled layer: only the region changes [A2]',async()=>{
+ await reset(mask(make(hard,F)));let src=L(),a=await shot(d.layers);region57={x:480,y:560,r:800,b:1010,id:src.id};let c=await run({crop:'manual'})
+ check(c.s===src.s&&c.r===src.r&&c.x===src.x,'the rest of the drawing was redrawn');check(c.tiles['0,1'].id!==src.tiles['0,1'].id&&c.tiles['0,0'].id===src.tiles['0,0'].id,'tiles');let k0=differ(a,await shot([c]));check(!k0,'position: '+k0+' px differ')
+ let sent=await pic(last('/generate').image),k=canvas(sent.width,sent.height);ctx(k).drawImage(sent,0,0);let ink=ctx(k).getImageData(0,0,k.width,k.height).data.filter((v,i)=>i%4===0&&v<128).length;check(ink>3000,'nothing sent')
+ let part=make(hard,x=>{x.beginPath();x.rect(480,560,320,450);x.clip();F(x)}),seen=asSeen(sent,inkBox({...part,tiles:{'0,0':{box:[480,560,800,1010]}}})),want=await shot([part]),m=near(want,seen)+near(seen,want);check(!m,'sent picture: '+m+' px differ from the screen')
+ let p=ctx(images.get(c.tiles['0,1'].id)).getImageData(0,0,T,T).data,q=canvas();ctx(q).drawImage(composite(src,'0,1'),0,0);let o=ctx(q).getImageData(0,0,T,T).data,bad=0
+ for(let i=0;i<T*T;i++)if(i%T<480||(i/T|0)<48)for(let v=0;v<4;v++)if(p[i*4+v]!==o[i*4+v])bad++
+ check(!bad,bad+' values outside the region changed')})
+test('T1.10 cutting the background: a flipped layer is sent as seen, a scaled one keeps its pixels [A2]',async()=>{
+ for(let o of [pose['flip X'],{x:20,y:100,s:.5}]){await reset(make(o,x=>{x.fillStyle='white';x.fillRect(300,300,480,700);x.fillStyle='black';F(x)}));let a=await shot(d.layers),b=bounds(L()),c=await run({kind:'cut',crop:'all'}),im=await pic(last('/cut').source),k=canvas(im.width,im.height),x=ctx(k);x.drawImage(im,0,0)
+ check(im.width===b.r-b.x,'width '+im.width);if(o.fx){let p=x.getImageData(0,0,k.width,1).data;check(p[0]>200&&p[(k.width-1)*4]<50,'sent mirrored')}
+ let q=differ(a,await shot([c]));check(!q,q+' px differ');$('cancelAI').click()}})
 
 // ---------- T2 saving ----------
 const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}
