@@ -706,15 +706,18 @@ if(['Hatching','Screentone'].includes(tool)){x.strokeStyle=x.fillStyle=pattern54
 x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke();x.beginPath();x.arc(b.x,b.y,x.lineWidth/2,0,7);x.fill()}
 x.restore()}
 g.prev=b;schedule()}
+// The smallest box around the ink that is left on a tile; a tile without any ink goes away. Reads pixels: never call it while a stroke is drawn.
+function trim(l,k){
+ let data=new Uint32Array(ctx(images.get(l.tiles[k].id)).getImageData(0,0,T,T).data.buffer),b=[T,T,0,0]
+ for(let y=0,i=0;y<T;y++)for(let x=0;x<T;x++,i++)if(data[i]){if(x<b[0])b[0]=x;if(x>=b[2])b[2]=x+1;if(y<b[1])b[1]=y;b[3]=y+1}
+ if(b[2])l.tiles[k].box=b;else delete l.tiles[k]}
 function applyPatch(l,c,u,v,cut=false){
  for(let i=Math.floor(u/T);i<Math.ceil((u+c.width)/T);i++)for(let j=Math.floor(v/T);j<Math.ceil((v+c.height)/T);j++){
  let k=i+','+j,prev=l.tiles[k],a=u-i*T,b=v-j*T
  let tile=canvas(),x=ctx(tile);x.drawImage(c,a,b)
  if(!x.getImageData(0,0,T,T).data.some((v,i)=>i%4===3&&v))continue
  if(prev){x.clearRect(0,0,T,T);x.drawImage(images.get(prev.id),0,0);if(cut)x.globalCompositeOperation='destination-out';x.drawImage(c,a,b)}
- let box=[Math.max(0,a),Math.max(0,b),Math.min(T,a+c.width),Math.min(T,b+c.height)]
- if(prev)box=box.map((v,k)=>k<2?Math.min(v,prev.box[k]):Math.max(v,prev.box[k]))
- put(l.tiles,k,tile,box)
+ put(l.tiles,k,tile);trim(l,k)
  }}
 function region54(points,fill){
  let l=L(),b=bounds(l);if(!b)return say('ชั้นว่าง • วาดขอบปิดก่อน')
@@ -790,7 +793,8 @@ C.onpointerup=e=>{if(gesture55){gesture55=null;return}if(g?.ink&&g.id===e.pointe
 if(tool==='Lasso'){let path=g.path;g=null;paint();if(path.length>=3)region54(path,false);return}
 if(shapes.includes(tool)){let b=shapeEnd(e);draw(world(L(),b.x,b.y),1)}
 else if(!['Move','Ink Splash'].includes(tool))draw(point(e),g.force)}
-C.onlostpointercapture=()=>{gesture55=null;if(!g)return;penRender();let pan=g.pan||tool==='Lasso'||tool==='Move'&&!g.moved;g=null;if(!pan)finish();else paint()}
+C.onlostpointercapture=()=>{gesture55=null;if(!g)return;penRender();if(g.ink&&tool==='Eraser')for(let k of g.tiles.keys())trim(L(),k)
+let pan=g.pan||tool==='Lasso'||tool==='Move'&&!g.moved;g=null;if(!pan)finish();else paint()}
 
 
 function ribbon(x,line,diam,a,start=0,end=line.length){

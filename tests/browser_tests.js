@@ -216,6 +216,30 @@ test('T1.25 copies: a layer without old versions, and a project whose copy still
  await reset(make({x:50,y:400},F));await run({crop:'all'});await accept();edit(()=>d.layers.push({...structuredClone(L()),id:uid(),name:'copy by 0.5.9'}));await save();let was=JSON.stringify((await server()).versions)
  await start();check(d.layers.length===3&&JSON.stringify(d.versions)===was,'the old project was rewritten');n=2;refresh();check(offered().length===2,'old copy: '+offered().length);let s=await shot([L()]);await cover(s,old(0),'old copy');$('cancelAI').click()})
 
+// the box of the ink itself, read from the pixels of every tile
+const inkOf=l=>{let b=[1e9,1e9,-1e9,-1e9];for(let [k,t] of Object.entries(l.tiles)){let [i,j]=k.split(',').map(Number),c=canvas();ctx(c).drawImage(images.get(t.id),0,0);let a=ctx(c).getImageData(0,0,T,T).data
+ for(let q=0;q<T*T;q++)if(a[q*4+3]){let x=i*T+q%T,y=j*T+(q/T|0);b=[Math.min(b[0],x),Math.min(b[1],y),Math.max(b[2],x+1),Math.max(b[3],y+1)]}}return b.join()}
+const boxOf=l=>{let b=bounds(l);return b?[b.x,b.y,b.r,b.b].join():'none'}
+test('T1.26 cutting a part out: the box of the layer follows the ink that is left, also with undo and redo [B1]',async()=>{
+ await reset(make({x:50,y:400},F));let was=boxOf(L());check(was==='300,300,780,1000','setup '+was);let cut=(x,y,r,b)=>region54([{x,y},{x:r,y},{x:r,y:b},{x,y:b}],false)
+ cut(650,860,900,1010);let part=d.layers[1],rest=d.layers[0];check(boxOf(part)==='700,900,780,980','cut out part: '+boxOf(part));check(boxOf(rest)===inkOf(rest)&&boxOf(rest)==='300,300,750,1000','rest: '+boxOf(rest)+', ink '+inkOf(rest))
+ let after=JSON.stringify(d);$('undo').click();check(boxOf(L())===was,'undo '+boxOf(L()));$('redo').click();check(JSON.stringify(d)===after,'redo');await save();check(boxOf((await server()).layers[0])==='300,300,750,1000','saved '+boxOf((await server()).layers[0]))
+ n=0;cut(200,200,900,1100);check(!Object.keys(d.layers[0].tiles).length&&boxOf(d.layers[0])==='none','all cut out, the box is '+boxOf(d.layers[0]));check($('info').textContent.length>0,'info')
+ $('undo').click();n=0;refresh();$('copyOnly').checked=true;try{cut(650,860,900,1010)}finally{$('copyOnly').checked=false};check(boxOf(d.layers[0])==='300,300,750,1000','copy changed the source')
+ await reset(make({},x=>{x.lineWidth=10;x.strokeRect(100,100,300,300)}));region54([{x:250,y:250}],true);check(boxOf(L())==='95,95,405,405'&&boxOf(L())===inkOf(L()),'filled '+boxOf(L()))})
+test('T1.27 erasing: the box shrinks after the stroke, also with undo and redo; an emptied layer has none [B1]',async()=>{
+ await reset(make({},F));let was=boxOf(L()),rub=ps=>{let at=(t,p)=>{let q=world(L(),...p);fire(t,{x:q.x*z+ox,y:q.y*z+oy})};at('pointerdown',ps[0]);for(let p of ps)at('pointermove',p);at('pointerup',ps.at(-1));at('lostpointercapture',ps.at(-1))},wide=$('size').value
+ choose('Eraser');let keep=size;size=200;try{
+  rub([[700,940],[800,940]]);check(boxOf(L())===inkOf(L())&&boxOf(L())!==was,'box '+boxOf(L())+', ink '+inkOf(L()));let one=boxOf(L());$('undo').click();check(boxOf(L())===was,'undo '+boxOf(L()));$('redo').click();check(boxOf(L())===one,'redo '+boxOf(L()))
+  await save();check(boxOf((await server()).layers[0])===one,'saved');
+  await reset(make({x:30,y:200},x=>x.fillRect(480,480,60,60)));choose('Eraser');size=150;was=boxOf(L());check(Object.keys(L().tiles).length===4,'setup');rub([[470,510],[550,510]]);check(!Object.keys(L().tiles).length&&boxOf(L())==='none','emptied layer: '+boxOf(L())+', ink '+inkOf(L()));check($('info').textContent.startsWith('ชั้นว่าง'),$('info').textContent)
+  $('undo').click();check(boxOf(L())===was,'undo of all: '+boxOf(L()));$('redo').click();await save();check(!dirty,'not saved')}finally{size=keep;choose('G-Pen')}})
+test('T1.28 drawing never reads pixels, erasing only once at the end of the stroke [B1]',async()=>{
+ await reset(make({},F));let proto=CanvasRenderingContext2D.prototype,real=proto.getImageData,count=0
+ try{for(let t of ['G-Pen','Eraser']){choose(t);proto.getImageData=function(...a){if(this.canvas.width===T)count++;return real.apply(this,a)};count=0
+  fire('pointerdown',{x:300,y:200});for(let i=0;i<30;i++){fire('pointermove',{x:300+i*6,y:200+i*4});penRender()}check(count===0,t+': '+count+' reads during the stroke')
+  let tiles=g.tiles.size;fire('pointerup',{x:480,y:320});fire('lostpointercapture',{x:480,y:320});check(count===(t==='Eraser'?tiles:0),t+': '+count+' reads at the end for '+tiles+' tiles')}}finally{proto.getImageData=real;choose('G-Pen')}})
+
 // ---------- T2 saving ----------
 const at=p=>{let r=C.getBoundingClientRect();return {clientX:r.left+p.x,clientY:r.top+p.y}}
 const fire=(type,p,o={})=>C.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:7,pointerType:'mouse',button:0,buttons:1,...at(p),...o}))
