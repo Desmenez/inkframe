@@ -279,7 +279,7 @@ let k=i+','+j;tiles.push([k,i*T-u,j*T-v]);if(src.tiles[k]){await fetchTile(src.t
 let preset=await presetAI(),image=source.toDataURL(),denoise=+$('editNoise').value
 let opts={model:preset.model,lora:preset.lora,...styleParams(),style:$('ref57').checked?preset.style:'',stylePower:plan57().stylePower,pose:0,ref:'',weight:0,seed,strength:0,image,source:image,mask:mask.toDataURL(),prompt:'LineAniAF, black and white manga linework',negative:plan57().negative,instruction,denoise}
 let im=new Image();im.src=await (await post('/detail',opts)).text();await im.decode()
-let out={...structuredClone(src),id:uid(),name:src.name+' · Fix',kind:'repair',sourceId:src.id,locked:false,instruction,seed,denoise}
+let out={...structuredClone(src),id:uid(),name:src.name+' · Fix',sourceId:src.id,locked:false,instruction,repairSeed:seed,denoise} // seed, kind and prompt stay those of the generated picture
 let count=0
 for(let [k,a,b] of tiles){
 let tile=canvas(),y=ctx(tile);y.drawImage(im,-a,-b)
@@ -458,7 +458,7 @@ let im=new Image();im.src=result;await im.decode()
 // The result is placed in document coordinates. Only a chosen region goes back into the layer's own coordinates, so the rest of the drawing keeps its pixels.
 let place=turned?{x:0,y:0,s:1,r:0,fx:1,fy:1}:{}
 if(turned&&$('crop57').value==='manual'){let c=canvas(area.r-area.x,area.b-area.y),x=ctx(c),q=m.inverse();x.translate(-area.x,-area.y);x.transform(q.a,q.b,q.c,q.d,q.e,q.f);x.drawImage(im,b.x,b.y);im=c;b=area;w=c.width;h=c.height;place={}}
-let out={...src,...place,id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id}
+let out={...src,...place,id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id,instruction:undefined,repairSeed:undefined,denoise:undefined} // a new picture has no repair values
 for(let i=Math.floor(b.x/T);i<Math.ceil(b.r/T);i++)for(let j=Math.floor(b.y/T);j<Math.ceil(b.b/T);j++){
 let c=canvas(),u=b.x-i*T,v=b.y-j*T;ctx(c).drawImage(im,u,v)
 put(out.tiles,[i,j],c,[Math.max(0,u),Math.max(0,v),Math.min(T,u+w),Math.min(T,v+h)])}
@@ -475,7 +475,7 @@ let savedAsset=await autoAsset(out);candidate=out;lockAI(true);paint();showAI(sa
 }
 on('gen',generateAI)
 on('compare',()=>{before=!before;$('compare').textContent=before?'ดูภาพ AI':'ดูต้นฉบับ';paint()})
-on('cancelAI',()=>{if(candidate?.kind==='repair'&&!restoring&&paths.length){candidate=null;setBrush(true);collect();showAI('แก้ Mask หรือกดออก');return}restoring=false;candidate=null;lockAI(false);collect();paint();showAI('กลับสู่ต้นฉบับ')})
+on('cancelAI',()=>{if(candidate?.repairSeed!=null&&!restoring&&paths.length){candidate=null;setBrush(true);collect();showAI('แก้ Mask หรือกดออก');return}restoring=false;candidate=null;lockAI(false);collect();paint();showAI('กลับสู่ต้นฉบับ')})
 on('accept',async()=>{let out=candidate;if(!out)return;restoring=false;paths=[];C.style.cursor=tool==='Move'?'move':'crosshair';candidate=null;lockAI(false);edit(()=>{let src=L();out.family=family(src);archive(src);archive(out);src.visible=false;d.layers.splice(++n,0,out);mode=''});$('notice').textContent='เพิ่มชั้นใหม่แล้ว • เปิดรูปตาเพื่อดูชั้นเดิม';await save()})
 
 
@@ -891,8 +891,8 @@ let b=bounds(l);if(!b)throw Error('empty')
 let w=b.r-b.x,h=b.b-b.y;if(w*h>40000000||Math.max(w,h)>16384)throw Error('big')
 let c=canvas(w,h),args=[ctx(c),w,h,1,-b.x,-b.y,[{...l,x:0,y:0,s:1,r:0,fx:1,fy:1,visible:true,alpha:100,blend:'source-over'}],false,true]
 await Promise.all(render(...args));render(...args)
-let {name,seed,prompt,strength,stylePower,kind,settings58,instruction,denoise,s:scale,r:angle,fx,fy,alpha,blend}=l
-return storeAsset({name,seed,prompt,strength,stylePower,kind,settings58,instruction,denoise,scale,angle,fx,fy,alpha,blend,category:classify(l),image:c.toDataURL()})}
+let {name,seed,prompt,strength,stylePower,kind,settings58,instruction,repairSeed,denoise,s:scale,r:angle,fx,fy,alpha,blend}=l
+return storeAsset({name,seed,prompt,strength,stylePower,kind,settings58,instruction,repairSeed,denoise,scale,angle,fx,fy,alpha,blend,category:classify(l),image:c.toDataURL()})}
 async function autoAsset(l){try{await snapshotAsset(l);return 'เก็บใน Assets แล้ว • '}catch{return 'เก็บในคลังไม่ได้ • '}}
 function filtered(){
 let scope=$('scope').value,query=$('query').value.toLowerCase().trim(),cat=$('category').value
@@ -907,7 +907,7 @@ $('trashAsset').textContent=a.trash?'คืนเข้าคลัง':'ย้�
 $('updateAsset').textContent=a.legacy?'เก็บภาพนี้เข้าคลัง':'บันทึกรายละเอียด'
 for(let k of ['star','trashAsset'])$(k).hidden=!!a.legacy
 $('recipe').hidden=!(a.prompt||a.instruction||a.legacy)
-$('meta').textContent=[a.w?a.w+' × '+a.h+' px':'',a.seed!=null?'Seed '+a.seed:'',a.instruction,a.prompt,a.created].filter(Boolean).join('\n')
+$('meta').textContent=[a.w?a.w+' × '+a.h+' px':'',a.seed!=null?(a.kind==='repair'?'Seed ซ่อม ':'Seed ')+a.seed:'',a.repairSeed!=null?'Seed ซ่อม '+a.repairSeed:'',a.instruction,a.prompt,a.created].filter(Boolean).join('\n')
 }
 function listAssets(id){
 let items=filtered();$('cards').replaceChildren();$('total').textContent=items.length+' ภาพ'
@@ -939,8 +939,8 @@ let fields={name:$('assetName').value.trim()||chosen.name,category:$('assetType'
 if(!chosen.legacy)return updateAsset(fields)
 let a=await storeAsset({...await full(chosen),...fields});resetFilters();await reloadAssets(a.id);tell('เก็บภาพ AI เข้าคลังแล้ว')}))
 on('place',()=>task(async()=>{
-let a=await full(chosen),{seed,prompt,strength,stylePower,kind,settings58,instruction,denoise}=a
-await addImage(a.image,a.name,{seed,prompt,strength,stylePower,kind,settings58,instruction,denoise,assetId:a.id})
+let a=await full(chosen),{seed,prompt,strength,stylePower,kind,settings58,instruction,repairSeed,denoise}=a
+await addImage(a.image,a.name,{seed,prompt,strength,stylePower,kind,settings58,instruction,repairSeed,denoise,assetId:a.id})
 let l=L(),b=bounds(l);Object.assign(l,{s:a.scale||l.s,r:a.angle||0,fx:a.fx||1,fy:a.fy||1,blend:a.blend||'source-over',alpha:a.alpha??100})
 let p=pivot(l);l.x+=Math.max(0,Math.min(d.w,(C.width/2-ox)/z))-p.x;l.y+=Math.max(0,Math.min(d.h,(C.height/2-oy)/z))-p.y
 refresh();libraryDialog.close();await save()}))
@@ -948,11 +948,13 @@ on('recipe',()=>task(async()=>{let a=await full(chosen);libraryDialog.close();$(
 if(a.settings58){let v=a.settings58;$('pack58').value=v.presetName;$('subject57').value=v.subject;subject57();preset58()
 for(let [key,value] of Object.entries({mix58:v.mix,ink58:v.ink,steps58:v.steps,cfg58:v.cfg,dir58:v.direction,action58:v.action,weight58:v.directionPower,neg57:v.negative}))$(key).value=value
 $('ref57').checked=v.ref;$('power').disabled=!v.ref}
-$('promptAI').value=a.prompt||a.instruction||'';if(a.seed!=null)$('seedAI').value=a.seed
+// Up to 0.5.9 a repaired picture was stored with kind "repair" and the Seed of the repair: the Seed of the generated picture is not known.
+let old=a.kind==='repair'
+if(a.prompt!=null||!a.instruction)$('promptAI').value=a.prompt||'';if(a.seed!=null&&!old)$('seedAI').value=a.seed
 for(let [k,v] of [['sk',a.strength],['power',a.stylePower]])if(v!=null){$(k).value=v;$(k).dispatchEvent(new Event('input'))}
 if(['character','line','bg','full','cut'].includes(a.kind))$('kind').value=a.kind
-if(a.instruction){$('fixPrompt').value=a.instruction;$('editSeed').value=a.seed;$('editNoise').value=a.denoise}
-$('panelAI').scrollIntoView({block:'nearest'});plan57();say(a.exact===false?'นำค่า AI มาใช้แล้ว • ประวัติรุ่นเก่า Prompt อาจไม่ตรงทั้งหมด':'นำค่า AI มาใช้แล้ว')}))
+if(a.instruction){$('fixPrompt').value=a.instruction;$('editSeed').value=a.repairSeed??a.seed;$('editNoise').value=a.denoise}
+$('panelAI').scrollIntoView({block:'nearest'});plan57();say(old?'นำค่า AI มาใช้แล้ว • ภาพซ่อมรุ่นเก่าไม่ได้เก็บ Seed และชนิดภาพเดิมไว้ ตรวจสองช่องนี้ก่อนเจน':a.exact===false?'นำค่า AI มาใช้แล้ว • ประวัติรุ่นเก่า Prompt อาจไม่ตรงทั้งหมด':'นำค่า AI มาใช้แล้ว')}))
 on('exportAsset',()=>task(async()=>{let a=await full(chosen);download(a.image,a.name+'.png')}))
 on('uploadAsset',()=>$('assetFiles').click())
 $('assetFiles').onchange=e=>task(async()=>{let last,ok=0,fail=0

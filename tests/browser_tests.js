@@ -231,6 +231,21 @@ test('T3.4 values from a repaired picture rebuild the original [L2]',async()=>{
  $('editSeed').value=777;await repair([{x:320,y:500},{x:340,y:560}]);$('cancelAI').click();$('exitMask').click();scramble('dark')
  let a=await openAsset();check(a.kind==='repair'||a.instruction,'repair was not stored');await useValues()
  n=d.layers.findIndex(l=>l.id===src.id);L().visible=true;await same(want)})
+test('T3.11 a repaired picture keeps generation values and repair values apart [L2]',async()=>{
+ await reset(make({},F));await run(recipes.dark);$('accept').click();await until(()=>!dirty,4000);$('editSeed').value=777;$('editNoise').value=.45;$('fixPrompt').value='fix the hand'
+ await repair([{x:320,y:500},{x:340,y:560}]);$('accept').click();await until(()=>!dirty,4000);let l=(await server()).layers.at(-1)
+ check(l.seed===111&&l.kind==='full'&&l.repairSeed===777&&l.prompt===recipes.dark.prompt,'layer: '+[l.seed,l.kind,l.repairSeed])
+ scramble('dark');$('editSeed').value=1;$('editNoise').value=.9;$('fixPrompt').value='x';await openAsset();await useValues()
+ let got=['seedAI','kind','promptAI','editSeed','editNoise','fixPrompt'].map(k=>$(k).value).join('|');check(got==='111|full|1boy, katana|777|0.45|fix the hand','panel: '+got)
+ await openAsset();$('place').click();await until(()=>!loadingLib,5000);check(L().seed===111&&L().repairSeed===777,'placed: '+[L().seed,L().repairSeed])
+ await run();check(candidate.repairSeed===undefined&&candidate.instruction===undefined,'a new picture inherits repair values');$('cancelAI').click();check(!busyAI&&!brushEdit,'cancel goes back to the repair mask')})
+test('T3.12 a repaired drawing that was never generated leaves the generation values alone [L2]',async()=>{
+ await reset(make({},F));$('fixPrompt').value='fix the hand';$('editSeed').value=777;await repair([{x:320,y:500},{x:340,y:560}]);$('cancelAI').click();check(brushEdit,'cancel must return to the mask');$('exitMask').click()
+ panel({prompt:'mine',seed:42});await openAsset();await useValues();check($('promptAI').value==='mine'&&$('seedAI').value==='42'&&$('editSeed').value==='777','panel: '+[$('promptAI').value,$('seedAI').value,$('editSeed').value])})
+test('T3.13 repaired pictures stored by 0.5.9: the repair Seed is not taken for the generation Seed [L2]',async()=>{
+ await reset(make({},F));let c=await run(recipes.dark);await snapshotAsset({...c,kind:'repair',seed:777,instruction:'fix',denoise:.6});$('cancelAI').click();scramble('dark')
+ await openAsset();await useValues();check($('seedAI').value==='9'&&$('editSeed').value==='777'&&$('promptAI').value==='1boy, katana'&&$('pack58').value==='dark','panel: '+[$('seedAI').value,$('editSeed').value])
+ check(/Seed/.test($('status').textContent),'the user is not told: '+$('status').textContent)})
 test('T3.5 repair does not take its Negative from the open Subject [A3]',async()=>{
  await reset(make({},F));await run(recipes.dark);$('accept').click();await until(()=>!dirty,4000);panel({subject:'animal'})
  await repair([{x:320,y:500},{x:340,y:560}]);let neg=last('/detail').negative;$('cancelAI').click();$('exitMask').click()

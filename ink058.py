@@ -339,7 +339,7 @@ def assets(p=None,key=None):
             pic.save(buf,'PNG')
             k=uuid.uuid4().hex
             meta=dict(id=k,w=pic.width,h=pic.height,created=datetime.datetime.now().isoformat(timespec='seconds'),fav=False,trash=False)
-            for field in ('name','category','tags','prompt','seed','strength','stylePower','kind','settings58','instruction','denoise','scale','angle','fx','fy','blend','alpha'):
+            for field in ('name','category','tags','prompt','seed','strength','stylePower','kind','settings58','instruction','repairSeed','denoise','scale','angle','fx','fy','blend','alpha'):
                 if field in p:meta[field]=p[field]
             pic.thumbnail((240,220))
             db.execute('INSERT INTO items VALUES(?,?,?,?)',(k,json.dumps(meta),encode(pic),buf.getvalue()))
