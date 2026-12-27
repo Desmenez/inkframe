@@ -145,3 +145,10 @@ body.u6 #fontList button:hover{background:var(--up)}body.u6 #fontList button.on{
 #storyBtn{max-width:240px;overflow:hidden;text-overflow:ellipsis}
 #panelOpts .knob61>span{flex-basis:84px}.acts62{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:6px 0}.acts62[hidden]{display:none}body.u6 .acts62 button{padding:6px 4px;font-size:12px}.note62{margin:6px 0 8px;font-size:12px;color:var(--dim)}
 .own62{position:relative;display:grid}body.u6 .own62 button+button{position:absolute;top:0;right:0;padding:1px 6px;font-size:13px;display:block}#panelRow[hidden]{display:none}
+/* work that is not saved (rescue.js) */
+#saveBar{position:fixed;z-index:60;top:58px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(760px,92vw);display:flex;gap:14px;align-items:center;padding:12px 16px;border-radius:12px;background:#5a1f1f;border:1px solid #ff8f7d;color:#fff;box-shadow:0 8px 30px #0009;line-height:1.55}
+#saveBar[hidden],#saveBar button[hidden]{display:none}#saveBar span{display:block;font-size:13px;color:#ffe1db}#saveBar button{flex:none}
+#saveBar.good{background:#22402a;border-color:#8fd694}
+#rescue{width:min(520px,92vw)}#rescue p{line-height:1.7}#rescue .row{display:flex;gap:8px;align-items:center}
+#soundPane{overflow-x:hidden!important}#soundPane label{display:flex;align-items:center;gap:6px;white-space:nowrap;margin:0}#soundPane label input{width:auto;margin:0}#soundPane>.row{margin-left:0;margin-right:0;display:flex;gap:4px;align-items:center;margin-bottom:8px}#soundFind{width:100%;box-sizing:border-box;margin-left:0;margin-right:0}#soundList b{display:block;margin:12px 0 5px;font-size:13px}#soundList div{display:flex;flex-wrap:wrap;gap:4px}
+body.u6 #soundList button{padding:5px 10px;height:auto}#soundList button span{display:block;font-size:15px;font-weight:700}#soundList button small{display:block;font-size:11px;opacity:.7}

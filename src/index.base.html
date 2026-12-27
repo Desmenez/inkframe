@@ -149,9 +149,11 @@ body>header button:hover{background:#3b4049}body>header #lib{background:#363c36;
 <dialog id=partDialog><b>เลือกส่วนของตัวละครอ้างอิง</b><p>ลากกรอบครอบส่วนที่อยากให้ AI ดู เช่น มือ แขน หรือหัว</p><canvas id=partView></canvas><div class=row><button id=partAll>ใช้ทั้งตัว</button><span class=grow></span><button id=partCancel>ยกเลิก</button><button id=partUse class=on>ใช้ส่วนนี้</button></div></dialog>
 <dialog id=textDialog><div id=textLeft><b id=textTitle>ข้อความ</b><canvas id=textView width=520 height=360></canvas><textarea id=textWords rows=4 aria-label="ข้อความ" placeholder="พิมพ์คำพูด กด Enter เพื่อขึ้นบรรทัดใหม่"></textarea><div id=wordBar class=row><span id=wordTell class=grow></span><button id=wordClear hidden></button><button id=wordAll hidden>กลับไปแต่งทั้งกล่อง</button></div>
 <div id=textParts class=row hidden></div><div id=textLooks></div><div class=row><span id=textNote class=grow></span><button id=textCancel>ปิด</button><button id=textOk class=on title="Ctrl+Enter">ตกลง</button></div></div>
-<div id=textRight><div id=textTabs role=tablist><button role=tab data-pane=fontPane>ฟอนต์</button><button role=tab data-pane=letterPane>ตัวอักษร</button><button role=tab data-pane=effectPane>เอฟเฟกต์</button><button role=tab data-pane=balloonPane>กล่อง</button></div>
+<div id=textRight><div id=textTabs role=tablist><button role=tab data-pane=fontPane>ฟอนต์</button><button role=tab data-pane=soundPane>คำเสียง</button><button role=tab data-pane=letterPane>ตัวอักษร</button><button role=tab data-pane=effectPane>เอฟเฟกต์</button><button role=tab data-pane=balloonPane>กล่อง</button></div>
 <div id=fontPane><b id=fontNow></b><div class=row><input id=fontFind type=search placeholder="ค้นชื่อฟอนต์" aria-label="ค้นชื่อฟอนต์"><label><input id=fontThai type=checkbox> มีภาษาไทย</label></div><p id=fontNote></p><div id=fontList></div></div>
-<div id=letterPane hidden></div><div id=effectPane hidden></div><div id=balloonPane hidden><div id=kindPane class=kinds61></div><div id=placePane></div><div id=boxPane></div></div></div></dialog>
+<div id=soundPane hidden><div class=row><div id=soundTongue class=row></div><span class=grow></span><label title="เอาออก = ใส่แต่คำ ใช้แบบตัวอักษรเดิม"><input id=soundDress type=checkbox> แต่งตัวให้ด้วย</label></div><input id=soundFind type=search placeholder="ค้นคำหรือเหตุการณ์ เช่น ระเบิด วิ่ง ฝน" aria-label="ค้นคำเสียง"><div id=soundList></div></div><div id=letterPane hidden></div><div id=effectPane hidden></div><div id=balloonPane hidden><div id=kindPane class=kinds61></div><div id=placePane></div><div id=boxPane></div></div></div></dialog>
+<div id=saveBar role=alert hidden><div><b id=saveTell></b><span id=saveMore></span></div><button id=saveTry>ลองบันทึกเดี๋ยวนี้</button></div>
+<dialog id=rescue><b>พบงานที่ยังไม่ได้บันทึก</b><p id=rescueText></p><div class=row><button id=rescueDrop>ทิ้งสำเนานี้</button><span class=grow></span><button id=rescueLater>ไว้ทีหลัง</button><button id=rescueTake class=on autofocus>เอากลับมา</button></div></dialog>
 <dialog id=recovery style="width:min(480px,92vw)"><b id=recoveryTitle></b><p id=recoveryText style="line-height:1.7;overflow-wrap:anywhere"></p><button id=recoveryOk class=on>รับทราบ</button></dialog>
 
 <script>
@@ -181,17 +183,35 @@ let has=v=>v.panels?.key===at.set;if(!all.some(has))all=d.layers
 let set=all.find(has),shape=set?.panels.cells?.[at.id];return shape&&{set,loops:shape[all.indexOf(l)>all.indexOf(set)?1:0]}}
 function clipPanel(x,l,all){let at=panelOf(l,all);if(!at)return
 x.beginPath();for(let v of at.loops){v.forEach(([a,b],i)=>{let p=world(at.set,a,b);i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y)});x.closePath()}x.clip()}
+// The tiles of a turned or scaled layer meet in the middle of a px. Drawn one by one, each covers a part of that px and the layer below shows through. So they are first added up on one sheet, as large as the picture, and the sheet is drawn once.
+// Each row of tiles is first put together on whole px (strip): where the corners of four tiles meet, their parts of the px would add up to more than one.
+const sheet=canvas(1,1),strip=canvas(1,1)
 // alpha: true = the bare picture of a layer, 'clip' = see-through but inside its panel
 function render(x,w,h,s,tx,ty,ls=d.layers,screen=false,alpha=false){
 x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,w,h);x.save();x.setTransform(s,0,0,s,tx,ty)
 if(!alpha){x.beginPath();x.rect(0,0,d.w,d.h);x.clip();x.fillStyle='#fff';x.fillRect(0,0,d.w,d.h)}
 let waits=[]
 for(let l of ls){if(!l.visible)continue
-let m=matrix(l);x.save();if(!alpha||alpha==='clip')clipPanel(x,l,ls);x.transform(m.a,m.b,m.c,m.d,m.e,m.f);x.globalAlpha=l.alpha/100;x.globalCompositeOperation=l.blend
+let m=matrix(l),ready=[],left=w,top=h,right=0,bottom=0;x.save();if(!alpha||alpha==='clip')clipPanel(x,l,ls);x.globalAlpha=l.alpha/100;x.globalCompositeOperation=l.blend
 for(let [k,v] of Object.entries(l.tiles)){let [i,j]=k.split(',').map(Number),u=i*T,a=j*T,p=world(l,u+T/2,a+T/2),r=T*l.s*s*.71
 if(p.x*s+tx+r<0||p.x*s+tx-r>w||p.y*s+ty+r<0||p.y*s+ty-r>h)continue
 let missing=false;for(let t of [v,l.mask[k]])if(t&&!images.has(t.id)){waits.push(fetchTile(t.id,screen));missing=true}
-if(!missing)x.drawImage(composite(l,k),u,a)}
+if(missing)continue
+ready.push([k,u,a]);left=Math.min(left,p.x*s+tx-r);top=Math.min(top,p.y*s+ty-r);right=Math.max(right,p.x*s+tx+r);bottom=Math.max(bottom,p.y*s+ty+r)}
+let joined=w*h>0&&ready.length>1&&(l.r%360!==0||l.s!==1),y=x
+if(joined){if(sheet.width!==w||sheet.height!==h){sheet.width=w;sheet.height=h}
+left=Math.max(0,Math.floor(left)-1);top=Math.max(0,Math.floor(top)-1);right=Math.min(w,Math.ceil(right)+1)-left;bottom=Math.min(h,Math.ceil(bottom)+1)-top // now a width and a height
+y=ctx(sheet);y.save();y.clearRect(left,top,right,bottom);y.setTransform(s,0,0,s,tx,ty);y.globalCompositeOperation='lighter'
+// A picture that is not turned gets hard edges from the browser, and a line stays open. A turn too small to move any px gives it the same soft edges as the others.
+y.transform(1,1e-7,-1e-7,1,0,0)}
+y.transform(m.a,m.b,m.c,m.d,m.e,m.f)
+if(!joined)for(let [k,u,a] of ready)y.drawImage(composite(l,k),u,a)
+else{let rows=new Map,c=ctx(strip);for(let t of ready){let at=t[2]+','+Math.floor(t[1]/T/16);if(!rows.has(at))rows.set(at,[]);rows.get(at).push(t)} // 16 tiles: the browser limits the size of a canvas
+for(let row of rows.values()){let from=Math.min(...row.map(t=>t[1])),wide=Math.max(...row.map(t=>t[1]))+T-from,a=row[0][2]
+if(row.length===1){y.drawImage(composite(l,row[0][0]),from,a);continue}
+if(strip.width!==wide||strip.height!==T){strip.width=wide;strip.height=T} // exactly as wide as the row: with room to spare its end gets another edge
+c.clearRect(0,0,wide,T);for(let [k,u] of row)c.drawImage(composite(l,k),u-from,0);y.drawImage(strip,0,0,wide,T,from,a,wide,T)}}
+if(joined){y.restore();x.setTransform(1,0,0,1,0,0);x.drawImage(sheet,left,top,right,bottom,left,top,right,bottom)}
 x.restore()}
 if(screen&&show){x.setLineDash([6/s,5/s]);x.strokeStyle='#358dc5';x.lineWidth=1/s;for(let j=d.slice;j<d.h;j+=d.slice){x.beginPath();x.moveTo(0,j);x.lineTo(d.w,j);x.stroke()}}
 x.restore()
@@ -221,11 +241,11 @@ async function encode(id){if(files.has(id))return files.get(id);let im=images.ge
 // The episode this page works on, fixed until the page is loaded again: a late save can never reach another episode.
 const EP=/^\/ep\/(1|[a-f0-9]{12})$/.exec(location.pathname)?.[1]||'1'
 const docPath=()=>EP==='1'?'/canvas':'/canvas/'+EP
-const saveWriter=uid();let saveSeq=0,saveRetry=2000,resend=false
-function save(){clearTimeout(timer);serial=serial.then(async()=>{if(!dirty)return;if(g){clearTimeout(timer);timer=setTimeout(save,650);return}let v=version,body=structuredClone(d),known=new Map();body.activeLayer=L().id;body.revision=rev;body.writer=saveWriter;body.seq=++saveSeq;body.files={}
-for(let l of [...body.layers,...(body.versions||[])])for(let map of [l.tiles,l.mask])for(let t of Object.values(map))if(t.id.includes('-')||resend&&images.has(t.id)){let id=t.id,obj=known.get(id)||await encode(id);known.set(id,obj);t.id=obj.hash;if(obj.url)body.files[obj.hash]=obj.url}
-rev=+(await (await post(docPath(),body)).text());for(let [id,obj] of known)files.set(id,{hash:obj.hash});saveRetry=2000;if(stuckFor==='readonly')$('recovery').close();stuckFor=''
-if(v===version){dirty=false;say('บันทึกแล้ว • '+rev);globalThis.shareChar?.()}}).catch(e=>{let [why,...bad]=(e.reason||'').split(' ');if(why==='revision')return say('บันทึกไม่ได้ • มีหน้าต่างอื่นบันทึกงานนี้แล้ว อย่าเพิ่งปิดหน้านี้')
+const saveWriter=uid();let saveSeq=0,saveRetry=2000,resend=false,sent=null // sent: the work of the last try, for rescue.js
+function save(){clearTimeout(timer);serial=serial.then(async()=>{if(!dirty)return;if(g){clearTimeout(timer);timer=setTimeout(save,650);return}sent=null;let v=version,body=structuredClone(d),known=new Map();body.activeLayer=L().id;body.revision=rev;body.writer=saveWriter;body.seq=++saveSeq;body.files={}
+for(let l of [...body.layers,...(body.versions||[])])for(let map of [l.tiles,l.mask])for(let t of Object.values(map))if(t.id.includes('-')||files.get(t.id)?.url||resend&&images.has(t.id)){let id=t.id,obj=known.get(id)||await encode(id);known.set(id,obj);t.id=obj.hash;if(obj.url)body.files[obj.hash]=obj.url}
+sent=body;rev=+(await (await post(docPath(),body)).text());for(let [id,obj] of known)files.set(id,{hash:obj.hash});saveRetry=2000;if(stuckFor==='readonly')$('recovery').close();stuckFor=''
+if(v===version){dirty=false;say('บันทึกแล้ว • '+rev);globalThis.shareChar?.()}sent=null;globalThis.saveDone?.()}).catch(e=>{let [why,...bad]=(e.reason||'').split(' ');globalThis.saveFailed?.(why,sent);if(why==='revision')return say('บันทึกไม่ได้ • มีหน้าต่างอื่นบันทึกงานนี้แล้ว อย่าเพิ่งปิดหน้านี้')
 console.error(e)
 if(why==='tile'){resend=true;files.clear() // a picture file is gone: send every picture this page still holds
 let gone=bad.filter(id=>!images.has(id)&&holders(id).length);if(gone.length)return stuck(gone)} // it holds none of these: trying again cannot help
@@ -338,11 +358,13 @@ if(prev)box=box.map((q,i)=>(i<2?Math.min:Math.max)(prev.box[i],q))
 put(out.tiles,k,tile,box);count++}
 if(!count)throw Error()
 let savedAsset=await autoAsset(out);candidate=out;lockAI(true);paint();showAI(savedAsset+'ตัวอย่างการแก้ไข • เปรียบเทียบก่อนยืนยัน');$('review').scrollIntoView({block:'nearest'})
-}catch(e){console.error(e);setBrush(true);showAI(e.notice?e.message:'ซ่อมไม่สำเร็จ • ตรวจ AI และตำแหน่ง Mask แล้วลองอีกครั้ง')}
+}catch(e){console.error(e);setBrush(true);showAI(e.notice?e.message:stoppedAI(e,'กด "ออกโดยไม่ซ่อม" แล้ว')||'ซ่อมไม่สำเร็จ • ตรวจ AI และตำแหน่ง Mask แล้วลองอีกครั้ง')}
 })
 
 
 let candidate=null,busyAI=false,before=false
+// The AI process ended (api() in ink058.py): only opening the program again starts it. Closing the page alone leaves the program running.
+const stoppedAI=(e,first='')=>e.reason==='ai stopped'&&'AI หยุดทำงาน • งานวาดยังอยู่ • '+first+'กด "บันทึก" แล้วคลิกขวาไอคอน INKFRAME ข้างนาฬิกา เลือก "ปิด INKFRAME และ AI" จากนั้นเปิด INKFRAME ใหม่'
 function toggleAI(){if(!d||busyAI||candidate)return;let el=$('panelAI');el.hidden=!el.hidden;if(!el.hidden){$('notice').textContent='';el.scrollIntoView({block:'nearest'});$('promptAI').focus({preventScroll:true})}}
 on('ai',toggleAI);on('openAI',toggleAI)
 for(let [k,id] of [['sk','sv'],['power','pv']])$(k).oninput=e=>$(id).textContent=(+e.target.value).toFixed(2)
@@ -643,7 +665,7 @@ put(out.tiles,key,merged,ct.box.map((q,k)=>(k<2?Math.min:Math.max)(q,t.box[k])))
 // Drawn in the order of the sketch, the seams between the tiles of a turned layer look the same too.
 out.tiles=Object.fromEntries(Object.keys({...src.tiles,...out.tiles}).map(k=>[k,out.tiles[k]]))}
 let savedAsset=await autoAsset(out);candidate=out;lockAI(true);paint();showAI(savedAsset+warning+'ภาพตัวอย่าง • ยังไม่วาง');$('review').scrollIntoView({block:'nearest'})
-}catch(e){lockAI(false);showAI(e.message==='/generate'?'เจนไม่ได้ • รอ AI พร้อมแล้วลองใหม่':e.message==='/cut'?'แยกตัวละครไม่ได้':e.message)}
+}catch(e){lockAI(false);showAI(stoppedAI(e)||(e.message==='/generate'?'เจนไม่ได้ • รอ AI พร้อมแล้วลองใหม่':e.message==='/cut'?'แยกตัวละครไม่ได้':e.message))}
 }
 on('gen',generateAI)
 on('compare',()=>{before=!before;$('compare').textContent=before?'ดูภาพ AI':'ดูต้นฉบับ';paint()})
@@ -1034,7 +1056,7 @@ for(let i=0;i<data.length;i++)if(data[i]){let x=i%T,y=Math.floor(i/T);b[0]=Math.
 if(b[2])put(out.tiles,k,c,b)}
 edit(()=>{d.layers.splice(--n,2,out);mode=''})}catch{say('โหลดเลเยอร์ไม่สำเร็จ')}finally{document.body.inert=false}}
 window.onkeydown=e=>{
-if(libraryDialog.open||$('book').open||$('recovery').open||$('partDialog').open||$('textDialog').open)return
+if(libraryDialog.open||$('book').open||$('recovery').open||$('rescue').open||$('partDialog').open||$('textDialog').open)return
 let k=e.key.toLowerCase(),code=e.code.replace('Key','');if(/^[A-Z]$/.test(code))k=code.toLowerCase()
 if($('keys55').open){
 if(k==='escape'){assign=null;return}
@@ -1249,7 +1271,8 @@ let saved=await r.json(),recovered=saved?.recovered;delete saved?.recovered
 d=saved||{w:1600,h:24000,slice:1280,layers:[layer('Background'),layer('Character'),layer('Effects')],revision:0};rev=d.revision;n=d.layers.findIndex(l=>l.id===d.activeLayer);if(n<0)n=Math.min(1,d.layers.length-1)
 C.width=C.parentNode.clientWidth;C.height=C.parentNode.clientHeight;fit();choose('G-Pen');say('พร้อมวาด • Free Canvas')
 if(recovered){say('เปิดจากไฟล์สำรอง • ตรวจงานก่อนวาดต่อ');alert59('เปิดงานจากไฟล์สำรอง','ไฟล์งานหลักเสียหรือหายไป โปรแกรมจึงเปิดไฟล์สำรองล่าสุดแทน สิ่งที่แก้ครั้งท้าย ๆ อาจหายไป กรุณาตรวจงานก่อนวาดต่อ ถ้าไฟล์หลักที่เสียยังอยู่ โปรแกรมจะเก็บไว้ ไม่ลบ')}else $('recovery').close()
-let src=localStorage.getItem('send05');if(src){let a=JSON.parse(src);await addImage(a.src,a.name,{prompt:a.prompt,seed:a.seed});await save();if(!dirty)localStorage.removeItem('send05')}}
+let src=localStorage.getItem('send05');if(src){let a=JSON.parse(src);await addImage(a.src,a.name,{prompt:a.prompt,seed:a.seed});await save();if(!dirty)localStorage.removeItem('send05')}
+globalThis.offerRescue?.()}
 function start(again){return init().catch(e=>{console.error(e)
 if(e.reason==='locked'){setTimeout(start,3000,true);say('เปิดงานไม่ได้ชั่วคราว • ไฟล์งานถูกโปรแกรมอื่นใช้อยู่ กำลังลองใหม่เอง')
 if(!again)alert59('ยังเปิดงานไม่ได้','ไฟล์งานถูกโปรแกรมอื่นใช้อยู่ เช่น โปรแกรมสำรองข้อมูลหรือสแกนไวรัส ไฟล์งานไม่ได้ถูกแก้หรือลบ โปรแกรมจะลองเปิดใหม่เองทุก 3 วินาที ถ้ารอนานแล้วยังไม่เปิด ให้ปิดโปรแกรมที่ใช้ไฟล์นี้อยู่');return}

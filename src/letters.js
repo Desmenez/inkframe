@@ -335,6 +335,34 @@ function lookRow(){let mine=memo61('looks60')||[],use=v=>{let t=textNow.t;Object
   make61('button',{type:'button',textContent:'＋ เก็บแบบนี้',onclick(){let name=prompt('ชื่อแบบตัวอักษร')?.trim().slice(0,30);if(!name)return;let t=textNow.t,look={font:t.font,size:t.size};for(let k in plain61)look[k]=t[k];mine.push({name,look});memo61('looks60',mine);lookRow()}}))}
 const lum=c=>(parseInt(c.slice(1,3),16)*.3+parseInt(c.slice(3,5),16)*.59+parseInt(c.slice(5,7),16)*.11)/255
 
+/* ---------- sound words ---------- */
+// what happens: Thai | Japanese | English. Each group has its own look, for letters of size s.
+const sounds63=[
+ ['แรงและระเบิด',s=>({weight:900,slant:10,warp:'bulge',bend:45,edge:s*.09,edge2:s*.05,edge2Color:'#000000'}),{'ระเบิด':'ตูม!|ドカン|BOOM','ระเบิดใหญ่':'บึ้ม!!|ドゴォン|KABOOM','ชนแรง':'โครม!|ガシャン|CRASH','ต่อย':'ผัวะ!|バキッ|POW','ทุบหนัก':'ปึ้ก!|ドスッ|THUD','ตบ':'เพียะ!|パシッ|SLAP','ถล่ม':'ครืนนน|ゴゴゴ|RUMBLE','ฟ้าผ่า':'เปรี้ยง!|ピシャッ|CRACK','ปืน':'ปัง!|バン|BANG','แตกกระจาย':'เพล้ง!|パリン|SMASH'}],
+ ['พุ่งและเร็ว',s=>({weight:900,slant:18,warp:'grow',bend:50,edge:s*.09}),{'พุ่งผ่าน':'ฟิ้ววว|ヒュン|WHOOSH','ฟัน':'ฉัวะ!|ザシュ|SLASH','ชักดาบ':'ชิ้ง!|シャキン|SHING','วิ่ง':'ตึกๆๆ|ダダダ|DASH','กระโดด':'ฮึบ!|バッ|LEAP','ลมแรง':'วู่วว|ビュウウ|WHOOO','รถเบรก':'เอี๊ยด!|キキーッ|SCREECH','ยิงพลัง':'วาบ!|カッ|FLASH','หมุน':'ควับ|クルッ|SPIN'}],
+ ['ของและประตู',s=>({weight:700,edge:s*.1}),{'เคาะประตู':'ก๊อกๆ|コンコン|KNOCK','เปิดประตู':'แอ๊ดดด|ギィィ|CREAK','ปิดประตู':'ปัง|バタン|SLAM','กดปุ่ม':'แกร๊ก|カチッ|CLICK','โทรศัพท์':'กริ๊งงง|プルルル|RING','แจ้งเตือน':'ติ๊ง|ピロン|DING','นาฬิกา':'ติ๊กต่อก|チクタク|TICK','เครื่องยนต์':'บรื้นนน|ブロロロ|VROOM','ของตก':'ตุ้บ|ドサッ|THUMP','เหล็กกระทบ':'เคร้ง!|ガキン|CLANG'}],
+ ['คนและร่างกาย',s=>({weight:700,edge:s*.1,slant:-6}),{'หัวใจเต้น':'ตึกตัก|ドキドキ|BA-DUMP','เดิน':'ตึก ตึก|コツコツ|STEP','เดินเบา':'ย่อง ย่อง|ソロソロ|TIPTOE','หอบ':'แฮ่ก แฮ่ก|ハァハァ|HUFF','หัวเราะ':'ฮ่าๆๆ|ハハハ|HA HA','กลืนน้ำลาย':'เอื๊อก|ゴクリ|GULP','ท้องร้อง':'โครก|グゥ|GROWL','กิน':'ง่ำๆ|モグモグ|MUNCH','หลับ':'ครอก ฟี้|グーグー|ZZZ','สั่นกลัว':'สั่นๆๆ|ガタガタ|SHIVER','ร้องไห้':'ฮือๆ|シクシク|SOB','ปรบมือ':'แปะๆๆ|パチパチ|CLAP'}],
+ ['อารมณ์และบรรยากาศ',s=>({weight:600,glow:s*.25,warp:'wave',bend:22}),{'กดดัน':'ครึ่ก ครึ่ก|ゴゴゴゴ|MENACE','เงียบ':'...เงียบ...|シーン|SILENCE','ตกใจ':'เฮือก!|ビクッ|GASP','จ้อง':'จ้องงง|ジーッ|STARE','ประกาย':'วิ้งงง|キラキラ|SPARKLE','นึกออก':'ปิ๊ง!|ピコーン|PING','โกรธ':'กรอด...|イライラ|GRRR','เขิน':'ฉ่า|カァァ|BLUSH','ช็อก':'ผงะ!|ガーン|SHOCK'}],
+ ['ธรรมชาติและสัตว์',s=>({weight:600,edge:s*.09,slant:6}),{'ฝน':'ซ่าาา|ザァァ|SHAAA','น้ำหยด':'ติ๋ง|ポタッ|DRIP','ตกน้ำ':'ตูม!|ザブン|SPLASH','ใบไม้':'ซู่ ซู่|サワサワ|RUSTLE','ไฟไหม้':'พรึ่บ!|ボッ|FWOOSH','ไฟฟ้า':'เปรี๊ยะ|バチバチ|ZAP','หมา':'โฮ่ง!|ワン|WOOF','แมว':'เมี๊ยว|ニャー|MEOW','นกบิน':'พึ่บพั่บ|バサバサ|FLAP','จิ้งหรีด':'หริ่งๆ|リンリン|CHIRP'}]]
+const tongues63=['ไทย','ญี่ปุ่น','อังกฤษ']
+let tongue63=Math.max(0,Math.min(2,+memo61('tongue63')||0))
+$('soundDress').checked=memo61('dress63')!==false;$('soundDress').onchange=()=>memo61('dress63',$('soundDress').checked)
+$('soundTongue').append(...tongues63.map((name,i)=>make61('button',{type:'button',textContent:name,onclick(){tongue63=i;memo61('tongue63',i);soundRows()}})))
+function useSound(word,look){let v=textNow,t=v.t;t.content=word;delete t.spans
+ if(look){if(!t.box&&!v.id&&!v.sound)t.size=Math.max(t.size,Math.round(d.w*.1))          // a sound is bigger than speech
+  let own=typeof look==='function'?look(t.size):look;Object.assign(t,plain61,t.box||color!=='white'?{}:{color:'#ffffff'},own);for(let k of ['edge','edge2','glow','shade','tone'])t[k]=tenth(t[k])
+  if(typeof look==='function'&&t.edge)t.edgeColor=lum(t.color)>.5?'#000000':'#ffffff'}
+ v.sound=true;$('textWords').value=word;v.pick=null;v.told=false;knobSync();fontRows();fontMark();textShow()}
+function soundRows(){let find=$('soundFind').value.trim().toLowerCase(),mine=memo61('sounds63')||[],dressed=f=>$('soundDress').checked?f:null
+ ;[...$('soundTongue').children].forEach((b,i)=>{b.classList.toggle('on',i===tongue63);b.setAttribute('aria-pressed',i===tongue63)})
+ let own=mine.map((v,i)=>[v,i]).filter(([v])=>v.word.toLowerCase().includes(find)),rows=[make61('b',{textContent:'ของฉัน'}),make61('div',{},...own.map(([v,i])=>make61('span',{className:'mine61'},make61('button',{type:'button',textContent:v.word,onclick(){useSound(v.word,dressed(v.look))}}),
+  make61('button',{type:'button',textContent:'×',title:'ลบคำ '+v.word,onclick(){if(confirm('ลบคำ "'+v.word+'" ใช่ไหม')){mine.splice(i,1);memo61('sounds63',mine);soundRows()}}}))),
+  make61('button',{type:'button',textContent:'＋ เก็บคำนี้',title:'เก็บคำที่พิมพ์อยู่พร้อมแบบตัวอักษร',onclick(){let t=textNow.t,word=t.content.trim().slice(0,40);if(!word)return $('textWords').focus();let look={font:t.font,size:t.size};for(let k in plain61)look[k]=t[k];mine=mine.filter(v=>v.word!==word);mine.push({word,look});memo61('sounds63',mine);soundRows()}}))]
+ for(let [name,look,words] of sounds63){let hit=Object.entries(words).filter(([what,all])=>!find||(name+what+all).toLowerCase().includes(find));if(!hit.length)continue
+  rows.push(make61('b',{textContent:name}),make61('div',{},...hit.map(([what,all])=>make61('button',{type:'button',title:what+' • '+all.split('|').join('  '),onclick(){useSound(all.split('|')[tongue63],dressed(look))}},make61('span',{textContent:all.split('|')[tongue63]}),make61('small',{textContent:what})))))}
+ $('soundList').replaceChildren(...rows)}
+$('soundFind').oninput=soundRows
+
 /* ---------- the window ---------- */
 let textAt=null,textNow=null,showing=0
 const nowT=()=>textNow?.t,nowB=()=>textNow?.t.box
@@ -357,7 +385,7 @@ const syncs61=[knobs($('letterPane'),letterKnobs,viewT,()=>textShow()),knobs($('
  let b=nowB();if(k==='tailKind'&&b.tailKind!=='none'&&!b.tail){let R=reach(b.pts);b.tail=[tenth(-R.w*.22),tenth(R.b+R.h*.32)];knobSync()}
  if(k==='tailKind'&&b.tailKind==='none')b.tail=null;textShow()})]
 const knobSync=()=>syncs61.forEach(f=>f())
-function tab61(name){for(let b of $('textTabs').children){let on=b.dataset.pane===name;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);$(b.dataset.pane).hidden=!on}if(name==='fontPane')$('fontList').querySelector('.on')?.scrollIntoView({block:'nearest'})}
+function tab61(name){for(let b of $('textTabs').children){let on=b.dataset.pane===name;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);$(b.dataset.pane).hidden=!on}if(name==='soundPane')soundRows();if(name==='fontPane')$('fontList').querySelector('.on')?.scrollIntoView({block:'nearest'})}
 for(let b of $('textTabs').children)b.onclick=()=>tab61(b.dataset.pane)
 function pickPart(i){let v=textNow;v.t=partsOf(v.all)[i];$('textWords').value=v.t.content;$('fontNow').textContent=v.t.font;v.pick=null;v.told=false
  let parts=partsOf(v.all);$('textParts').hidden=parts.length<2;$('textParts').replaceChildren(...parts.map((_,j)=>make61('button',{type:'button',textContent:'กล่อง '+(j+1),className:j===i?'on':'',onclick(){pickPart(j);$('textWords').focus()}})))
@@ -383,7 +411,7 @@ $('textDialog').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.prev
 on('textCancel',()=>$('textDialog').close())
 on('textOk',()=>{let {id,p,k,all:t,t:now,was}=textNow;for(let v of partsOf(t)){v.content=v.content.replace(/\s+$/,'');if(v.spans)setSpans(v,v.spans)}let c=textPic(t);if(!c)return
  let l=id&&d.layers.find(v=>v.id===id);$('textDialog').close()
- let {content,box,dx,dy,color:_,at,more,spans,...style}=now;memo61(box?'textBox61':'text61',style);if(box)keepLook(box)
+ let {content,box,dx,dy,color:_,at,more,spans,...style}=now;if(!textNow.sound)memo61(box?'textBox61':'text61',style);if(box)keepLook(box)
  if(id&&!l)return say('ไม่พบข้อความนี้แล้ว')
  if(l){n=d.layers.indexOf(l);mode='';if(k===1&&JSON.stringify(t)===was)return refresh()
   edit(()=>{let a=textPin(l,t.align);if(l.name===title61(fullText(l.text)))l.name=title61(t);l.text=t;if(k!==1)l.s=1;textTiles(l,c);if(!box){let b=textPin(l,t.align);l.x+=a.x-b.x;l.y+=a.y-b.y}});return}

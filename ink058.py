@@ -1,4 +1,4 @@
-import base64,io,json,os,random,subprocess,sys,time,urllib.request,webbrowser,uuid,shutil
+import base64,http.client,io,json,os,random,subprocess,sys,time,urllib.request,webbrowser,uuid,shutil
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from PIL import Image,ImageOps
@@ -9,8 +9,19 @@ if not (root/'library').is_dir():raise RuntimeError('Missing Workspace')
 old=code.parent/'Engine'
 comfy=old/'ComfyUI'
 project=root/'episode058.json'
+proc=None # ComfyUI, started at the end of this file
+def stopped():
+    # Its port closes a moment before the process is gone.
+    try:return proc is not None and proc.wait(1) is not None
+    except subprocess.TimeoutExpired:return False
 def api(path,data=None):
-    with urllib.request.urlopen('http://127.0.0.1:18214/api/'+path,json.dumps(data).encode() if data else None,timeout=15) as f:return json.load(f)
+    # 'ai stopped' tells the page that waiting does not help. An AI that is still starting, or that answers with an error, is not stopped.
+    try:
+        with urllib.request.urlopen('http://127.0.0.1:18214/api/'+path,json.dumps(data).encode() if data else None,timeout=15) as f:return json.load(f)
+    except urllib.error.HTTPError:raise
+    except (OSError,http.client.HTTPException) as e:
+        if stopped():raise RuntimeError('ai stopped') from e
+        raise
 import threading,re,datetime
 from PIL import ImageFilter,ImageEnhance
 history=root/'history058'
@@ -880,6 +891,8 @@ def backups(p=None):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def log_request(self,*a):
+        if self.path!='/alive':super().log_request(*a) # the page asks every few seconds
     def handle_route(self):
         if self.headers.get('Host')!='127.0.0.1:18784':return self.send_error(403)
         try:
@@ -910,6 +923,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif self.path=='/repair':out=repair(data)
                 elif self.path=='/ink':out=ink(data['raw'],data['level']).encode()
                 else:return self.send_error(404)
+            elif self.path=='/alive':out=b'ok'
             elif self.path=='/':
                 typ='text/html; charset=utf-8'
                 out=Path('v058/home.html').read_bytes()
