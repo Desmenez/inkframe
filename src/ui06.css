@@ -125,4 +125,16 @@ body.u6 #configAI>.h6:first-child{margin-top:14px}
 #charMore:not([hidden]){display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;margin-top:6px}#charThumb{width:64px;height:64px;border-radius:5px;background:#fff}#poseHint,#charBox+.hint6{margin:6px 0 0}
 #poseRow[hidden]{display:none!important}
 #charPart{grid-column:1/-1}#charThumb{cursor:pointer}#partHint:empty{display:none}#partHint{margin:6px 0 0}
+#textDialog{width:min(980px,96vw);max-width:96vw;max-height:94vh;overflow:hidden}#textDialog[open]{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px}
+#textLeft{min-width:0;overflow:auto;max-height:calc(94vh - 50px)}#textRight{min-width:0;display:flex;flex-direction:column;height:min(620px,calc(94vh - 50px))}
+#textView{display:block;width:100%;margin:8px 0;background:#9297a1;border-radius:5px;cursor:default}#textWords{font-size:16px!important}#textNote,#fontNote{color:#ff9db2;margin:0}#fontNote:empty{display:none}
+#textLooks{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}body.u6 #textLooks button{padding:4px 9px;font-size:12px}.mine61{display:flex}body.u6 .mine61 button+button{padding:4px 6px;margin-left:-1px}
+#textTabs{display:flex;gap:4px;margin-bottom:10px;flex:none}#textTabs button{flex:1;height:34px}
+#textRight>div:not(#textTabs){flex:1;min-height:0;overflow:auto;padding-right:6px}#textRight>#fontPane{display:flex;flex-direction:column;gap:7px;overflow:hidden}#fontNow{letter-spacing:0;font-size:15px}#fontFind{flex:1}#fontPane label{white-space:nowrap}
+#fontList{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:5px}body.u6 #fontList button{display:flex;align-items:center;gap:10px;width:100%;height:40px;border:0;border-radius:0;background:none;text-align:left;content-visibility:auto;contain-intrinsic-size:auto 40px;overflow:hidden}
+body.u6 #fontList button:hover{background:var(--up)}body.u6 #fontList button.on{background:var(--draw)}#fontList small{flex:0 0 42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit}#fontList button span{flex:1;font-size:19px;line-height:38px;white-space:nowrap;overflow:hidden}
+.knob61{display:flex;align-items:center;gap:6px;margin:5px 0;font-size:12.5px}.knob61>span{flex:0 0 92px;color:var(--dim)}.knob61 select,.knob61 input[type=range]{flex:1;min-width:0}body.u6 .knob61 input[type=number]{width:58px;padding:4px}body.u6 .knob61 input[type=color]{flex:1;height:30px;padding:2px}body.u6 .knob61 button{padding:4px 9px}.flags61 button{flex:1;white-space:nowrap}
+.kinds61{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:4px;margin-bottom:8px}body.u6 .kinds61 button{padding:4px 2px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:3px}.kinds61 canvas{width:60px;height:40px;background:#9297a1;border-radius:3px;cursor:pointer}
+#bubbleOpts .ask61{display:flex;justify-content:flex-start;align-items:center;gap:7px;margin:6px 0 8px}body.u6 #bubbleOpts .ask61 input{width:auto;flex:none;margin:0}#bubbleOpts .knob61>span{flex-basis:76px}
+@media(max-width:760px){#textDialog[open]{grid-template-columns:1fr;overflow:auto}#textLeft{max-height:none}#textView{height:200px;object-fit:contain}}
 #partDialog{max-width:94vw}#partDialog p{margin:6px 0 10px}#partView{display:block;margin:0 auto 12px;background:#fff;cursor:crosshair;touch-action:none}

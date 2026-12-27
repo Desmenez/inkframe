@@ -32,7 +32,7 @@ const TOOLBOX = {
   'รูปทรง': ['Line', 'Ellipse', 'Frame', 'Bubble'],
   'เลือก ย้าย ข้อความ': ['Move', 'Lasso', 'Text', 'Hand']}
 const NAMES = {'G-Pen': 'G-Pen', 'Mapping Pen': 'เส้นบาง', 'Brush Pen': 'พู่กัน', Pencil: 'ดินสอ', 'Solid Black': 'ถมดำ', Fill: 'เทสี', 'Ink Splash': 'หมึกกระเซ็น', Eraser: 'ยางลบ',
-  Screentone: 'สกรีนโทน', Hatching: 'แรเงาเส้น', 'Speed Lines': 'เส้นความเร็ว', Burst: 'เส้นระเบิด', Line: 'เส้นตรง', Ellipse: 'วงรี', Frame: 'กรอบช่อง', Bubble: 'บอลลูน',
+  Screentone: 'สกรีนโทน', Hatching: 'แรเงาเส้น', 'Speed Lines': 'เส้นความเร็ว', Burst: 'เส้นระเบิด', Line: 'เส้นตรง', Ellipse: 'วงรี', Frame: 'กรอบช่อง', Bubble: 'กล่องคำพูด',
   Move: 'ย้าย', Lasso: 'บ่วงเลือก', Text: 'ข้อความ', Hand: 'เลื่อนจอ'}
 const dots = 'M6 6v.01M12 6v.01M18 6v.01M6 12v.01M12 12v.01M18 12v.01M6 18v.01M12 18v.01M18 18v.01'
 const ICON = {'G-Pen': icons[0], 'Mapping Pen': 'M4 20l1-4 3 3zM6 18L20 4', 'Brush Pen': 'M20 3l-9 10M11 13c-3-1-5 1-5 4 0 2-1 3-3 4 5 1 10 0 10-4 0-2-1-3-2-4z',
@@ -181,7 +181,7 @@ label('stash', 'เก็บเข้าคลังภาพ').removeAttribute(
 label('flipX', 'กลับซ้ายขวา'); label('flipY', 'กลับบนล่าง'); label('center', 'กลางจอ')
 $('historyBox').querySelector('small').replaceWith(head('เวอร์ชันก่อนหน้าของเลเยอร์นี้'))
 label('recall', 'ดูตัวอย่าง / คืนเวอร์ชัน')
-const layerParts = [head('เลเยอร์'), el('div', {className: 'mix6'}, $('blend'), el('div', {}, $('opacity'), $('alpha'))), $('list'),
+const layerParts = [head('เลเยอร์'), el('div', {className: 'mix6'}, $('blend'), el('div', {}, $('opacity'), $('alpha'))), $('list'), $('textBox'),
   act('add', 'import', 'copy', mergeBtn, 'del'), act('up', 'down', 'rename', 'group', 'lock'), $('file'),
   row($('mask'), $('restore')), $('historyBox'),
   head('ขนาดและตำแหน่งเลเยอร์'), row(el('label', {}, 'ขนาด %', $('scale')), el('label', {}, 'มุม °', $('angle'))),
@@ -233,7 +233,7 @@ paint = wrap(paint, () => zoomText.textContent = Math.round(z * 100) + '%')
 sync55 = wrap(sync55, () => {
   for (const [t, b] of Object.entries(toolButtons)) { b.classList.toggle('on', t === tool); b.setAttribute('aria-pressed', t === tool) }
   $('black').classList.toggle('on', color === 'black'); $('white').classList.toggle('on', color === 'white')
-  inkRow.hidden = ['Move', 'Hand', 'Lasso', 'Eraser', 'Solid Black'].includes(tool)
+  inkRow.hidden = ['Move', 'Hand', 'Lasso', 'Eraser', 'Solid Black', 'Bubble'].includes(tool)
   presets.hidden = !Object.hasOwn(bases, tool)
   toolText.replaceChildren('เครื่องมือ ', el('b', {textContent: NAMES[tool]}))
 })

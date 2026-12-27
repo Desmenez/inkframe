@@ -60,7 +60,7 @@ body>header button:hover{background:#3b4049}body>header #lib{background:#363c36;
 <main><canvas id=view></canvas><input id=y type=range min=0></main>
 <aside><small>NAVIGATOR</small><canvas id=nav width=220 height=72></canvas><div id=layerHeading><small>LAYERS</small><select id=layerDrop><option value="">จัดการชั้น</option><option value=merge>รวมลง</option><option value=group>กลุ่ม</option><option value=rename>ตั้งชื่อ</option><option value=copy>ทำสำเนา</option></select></div>
 <div class=row><button id=add>＋ ชั้น</button><button id=import>รูปภาพ</button><button id=copy>สำเนา</button><button id=del>ลบ</button></div><input type=file id=file hidden accept="image/png,image/jpeg,image/webp">
-<div id=list></div><button id=stash style="width:100%;margin-bottom:6px">＋ เก็บเลเยอร์เข้าคลัง</button><button id=openAI style="width:100%;background:#c5f785;color:#15210c">✦ เจน AI จากเลเยอร์นี้</button>
+<div id=list></div><div id=textBox class=row6 hidden><button id=textEdit>แก้ข้อความ / กล่อง</button><button id=textFlat title="วาดทับหรือลบได้ แต่แก้คำไม่ได้อีก">แปลงเป็นภาพ</button></div><button id=stash style="width:100%;margin-bottom:6px">＋ เก็บเลเยอร์เข้าคลัง</button><button id=openAI style="width:100%;background:#c5f785;color:#15210c">✦ เจน AI จากเลเยอร์นี้</button>
 <button id=repairStart style="width:100%;margin-top:5px;color:#ffadc1">✦ AI ซ่อมเฉพาะจุด</button>
 <div id=historyBox hidden><small>VERSION HISTORY</small><select id=versions style="width:100%"></select><button id=recall>ดู / คืนเวอร์ชัน</button></div>
 <section id=panelAI hidden style="padding:8px;background:#1a1c20;margin:6px 0;border-radius:8px">
@@ -147,6 +147,11 @@ body>header button:hover{background:#3b4049}body>header #lib{background:#363c36;
 <button id=replace56>แทนที่ด้วยค่าที่กำลังใช้</button><button id=single56>ส่งออกหนึ่งหัว</button><button id=trash56>ถังขยะ</button>
 </div></div><footer id=note56></footer></dialog>
 <dialog id=partDialog><b>เลือกส่วนของตัวละครอ้างอิง</b><p>ลากกรอบครอบส่วนที่อยากให้ AI ดู เช่น มือ แขน หรือหัว</p><canvas id=partView></canvas><div class=row><button id=partAll>ใช้ทั้งตัว</button><span class=grow></span><button id=partCancel>ยกเลิก</button><button id=partUse class=on>ใช้ส่วนนี้</button></div></dialog>
+<dialog id=textDialog><div id=textLeft><b id=textTitle>ข้อความ</b><canvas id=textView width=520 height=360></canvas><textarea id=textWords rows=4 aria-label="ข้อความ" placeholder="พิมพ์คำพูด กด Enter เพื่อขึ้นบรรทัดใหม่"></textarea>
+<div id=textLooks></div><div class=row><span id=textNote class=grow></span><button id=textCancel>ปิด</button><button id=textOk class=on title="Ctrl+Enter">ตกลง</button></div></div>
+<div id=textRight><div id=textTabs role=tablist><button role=tab data-pane=fontPane>ฟอนต์</button><button role=tab data-pane=letterPane>ตัวอักษร</button><button role=tab data-pane=effectPane>เอฟเฟกต์</button><button role=tab data-pane=balloonPane>กล่อง</button></div>
+<div id=fontPane><b id=fontNow></b><div class=row><input id=fontFind type=search placeholder="ค้นชื่อฟอนต์" aria-label="ค้นชื่อฟอนต์"><label><input id=fontThai type=checkbox> มีภาษาไทย</label></div><p id=fontNote></p><div id=fontList></div></div>
+<div id=letterPane hidden></div><div id=effectPane hidden></div><div id=balloonPane hidden><div id=kindPane class=kinds61></div><div id=placePane></div><div id=boxPane></div></div></div></dialog>
 <dialog id=recovery style="width:min(480px,92vw)"><b id=recoveryTitle></b><p id=recoveryText style="line-height:1.7;overflow-wrap:anywhere"></p><button id=recoveryOk class=on>รับทราบ</button></dialog>
 
 <script>
@@ -311,7 +316,7 @@ let flat=canvas(w,h),y=ctx(flat),only=canvas(w,h),o=ctx(only),m=turn.inverse();y
 o.translate(-a,-b);for(let line of paths)traceMask(o,line,'black')
 y.setTransform(1,0,0,1,0,0);y.globalCompositeOperation='destination-in';y.drawImage(only,0,0);im=flat;u=a;v=b
 for(let i=Math.floor(u/T);i<Math.ceil((u+w)/T);i++)for(let j=Math.floor(v/T);j<Math.ceil((v+h)/T);j++){let k=i+','+j;tiles.push([k,i*T-u,j*T-v]);if(src.tiles[k])await fetchTile(src.tiles[k].id)}}
-let out={...structuredClone(src),id:uid(),name:src.name+' · Fix',sourceId:src.id,locked:false,instruction,repairSeed:seed,denoise} // seed, kind and prompt stay those of the generated picture
+let out={...structuredClone(src),id:uid(),name:src.name+' · Fix',text:undefined,sourceId:src.id,locked:false,instruction,repairSeed:seed,denoise} // seed, kind and prompt stay those of the generated picture
 let count=0
 for(let [k,a,b] of tiles){
 let tile=canvas(),y=ctx(tile);y.drawImage(im,-a,-b)
@@ -608,7 +613,7 @@ let im=new Image();im.src=result;await im.decode()
 let place={};if(turned){let q=home(src).multiply(m.inverse());place={x:0,y:0,s:k,r:0,fx:1,fy:1,home:[q.a,q.b,q.c,q.d,q.e,q.f]}}
 if(turned&&$('crop57').value==='manual'){let c=canvas(area.r-area.x,area.b-area.y),x=ctx(c),q=m.inverse();x.translate(-area.x,-area.y);x.transform(q.a,q.b,q.c,q.d,q.e,q.f);x.drawImage(im,b.x,b.y);im=c;b=area;w=c.width;h=c.height;place={}}
 // The AI drew a new picture: a faint sketch does not make it faint, and it is Normal. With a chosen region the result also holds the rest of the sketch: it keeps the blend mode of the sketch, and the opacity of the sketch goes into the pixels outside the region (fade), so the page there looks the same. Cutting the background keeps the user's own drawing, so it keeps its opacity and blend mode.
-let out={...src,...place,alpha:kind==='cut'?src.alpha:100,blend:kind==='cut'||$('crop57').value==='manual'?src.blend:'source-over',id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id,instruction:undefined,repairSeed:undefined,denoise:undefined,charRef:char?d.charRef:undefined,charBox:char?structuredClone(d.charBox):undefined,charPower:char?.weight,posePower:figure?.power} // a new picture has no repair values
+let out={...src,...place,alpha:kind==='cut'?src.alpha:100,blend:kind==='cut'||$('crop57').value==='manual'?src.blend:'source-over',id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',text:undefined,tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id,instruction:undefined,repairSeed:undefined,denoise:undefined,charRef:char?d.charRef:undefined,charBox:char?structuredClone(d.charBox):undefined,charPower:char?.weight,posePower:figure?.power} // a new picture has no repair values
 for(let i=Math.floor(b.x/T);i<Math.ceil(b.r/T);i++)for(let j=Math.floor(b.y/T);j<Math.ceil(b.b/T);j++){
 let c=canvas(),u=b.x-i*T,v=b.y-j*T;ctx(c).drawImage(im,u,v)
 put(out.tiles,[i,j],c,[Math.max(0,u),Math.max(0,v),Math.min(T,u+w),Math.min(T,v+h)])}
@@ -641,7 +646,7 @@ let t=Object.values(item.tiles)[0];if(t){let c=images.get(t.id);if(c){let thumb=
 row.append(v,img,label);$('list').prepend(row);row.draggable=true;row.ondragstart=e=>e.dataTransfer.setData('text/x-inkframe-layer',item.id);row.ondragover=e=>e.preventDefault();row.ondrop=e=>{e.preventDefault();let id=e.dataTransfer.getData('text/x-inkframe-layer'),i=d.layers.findIndex(l=>l.id===id);if(i>=0&&i!==j)move(i,j)}
 row.onclick=()=>{if(j!==n){n=j;mode='';refresh()}};row.ondblclick=()=>$('rename').click()
 v.onclick=e=>{e.stopPropagation();edit(()=>{let val=!item.visible;for(let a of d.layers)if(a===item||e.shiftKey&&item.group&&a.group===item.group)a.visible=val})}})
-$('alpha').value=l.alpha;$('opacity').textContent='Opacity '+l.alpha+'%';$('blend').value=l.blend;$('scale').value=+(l.s*100).toFixed(2);$('angle').value=l.r;$('lock').textContent=l.locked?'ปลดล็อก':'ล็อก';$('del').disabled=l.locked||d.layers.length===1
+$('alpha').value=l.alpha;$('opacity').textContent='Opacity '+l.alpha+'%';$('blend').value=l.blend;$('textBox').hidden=!l.text;$('scale').value=+(l.s*100).toFixed(2);$('angle').value=l.r;$('lock').textContent=l.locked?'ปลดล็อก':'ล็อก';$('del').disabled=l.locked||d.layers.length===1
 for(let k of ['w','h','slice'])$(k).value=d[k]
 for(let k of ['mask','restore'])$(k).classList.toggle('on',mode===k)
 $('undo').disabled=!undo.length;$('redo').disabled=!redo.length
@@ -710,7 +715,7 @@ $('toneOpts').hidden=!['Hatching','Screentone'].includes(tool)
 $('fxOpts').hidden=!['Burst','Speed Lines'].includes(tool)
 $('selectOpts').hidden=!['Fill','Lasso'].includes(tool)
 $('sample').hidden=!inkTools.includes(tool)
-$('basics').hidden=['Move','Hand','Fill','Lasso'].includes(tool)
+$('basics').hidden=['Move','Hand','Fill','Lasso','Text','Bubble'].includes(tool)
 $('prop2').parentNode.hidden=!inkTools.includes(tool)
 
 let a=penSet();for(let i=0;i<6;i++){$('num'+i).value=$('prop'+i).value=a[i];if(i<3)$('qo'+i).value=$('quick'+i).value=a[i]}
@@ -734,7 +739,7 @@ document.addEventListener('pointerdown',e=>{if(!e.target.closest('#quick55'))$('
 
 for(let k of ['mask','restore'])on(k,()=>{let val=mode===k?'':k;choose('G-Pen');mode=val;refresh();say(mode==='mask'?'ระบายเพื่อซ่อน':mode?'ระบายเพื่อคืนส่วนที่ซ่อน':'วาดปกติ')})
 const point=e=>({x:(e.offsetX-ox)/z,y:(e.offsetY-oy)/z})
-const shapes=['Frame','Speed Lines','Ellipse','Line','Burst','Bubble']
+const shapes=['Frame','Speed Lines','Ellipse','Line','Burst']
 let settingVP=0,hover54=null
 const prefs=['penForce','smooth','pitch','depth','tilt','rays','gap','tol','copyOnly','snap54']
 for(let id of prefs){
@@ -744,7 +749,7 @@ for(let id of prefs){
  el.oninput()
 }
 function tip54(t){
- $('tip54').textContent=({Fill:'คลิกในพื้นที่ปิดของชั้นนี้',Lasso:'วงแล้วปล่อยเพื่อแยกเป็นชั้นใหม่',Line:'ลากเส้น • Shift ล็อกทีละ 15°',Burst:'ลากจากจุดศูนย์กลางออกไป',Bubble:'ลากสร้างบอลลูนคำพูด',Frame:'ลากกรอบ • Shift ล็อกสี่เหลี่ยมจัตุรัส',Ellipse:'ลากวงรี • Shift ล็อกวงกลม','Speed Lines':'ลากตามทิศการเคลื่อนไหว',Move:'ลากย้ายเลเยอร์ที่เลือก',Text:'คลิกเพื่อวางข้อความ',Eraser:'ลบให้โปร่งใสเฉพาะชั้นนี้'})[t]||'ปรับขนาดด้วย [ และ ]'
+ $('tip54').textContent=({Fill:'คลิกในพื้นที่ปิดของชั้นนี้',Lasso:'วงแล้วปล่อยเพื่อแยกเป็นชั้นใหม่',Line:'ลากเส้น • Shift ล็อกทีละ 15°',Burst:'ลากจากจุดศูนย์กลางออกไป',Bubble:'วาดรูปกล่องด้วยมือ วาดหางติดไปได้ • ลากจุดกลมเพื่อปรับหาง • คลิกกล่องเดิมเพื่อแก้',Frame:'ลากกรอบ • Shift ล็อกสี่เหลี่ยมจัตุรัส',Ellipse:'ลากวงรี • Shift ล็อกวงกลม','Speed Lines':'ลากตามทิศการเคลื่อนไหว',Move:'ลากย้ายเลเยอร์ที่เลือก • ดับเบิลคลิกข้อความเพื่อแก้คำ',Text:'คลิกที่ว่างเพื่อพิมพ์ใหม่ • คลิกข้อความเดิมเพื่อแก้',Eraser:'ลบให้โปร่งใสเฉพาะชั้นนี้'})[t]||'ปรับขนาดด้วย [ และ ]'
  if(['Fill','Lasso'].includes(t))$('selectOpts').open=true
  if(['Hatching','Screentone'].includes(t))$('toneOpts').open=true
  if(['Burst','Speed Lines'].includes(t))$('fxOpts').open=true
@@ -768,7 +773,7 @@ function guides54(){
  for(let k=0;k<36;k++){let a=k*Math.PI/18;X.moveTo(p.x,p.y);X.lineTo(p.x+len*Math.cos(a),p.y+len*Math.sin(a))}X.stroke()
  X.globalAlpha=1;X.fillStyle=X.strokeStyle;X.beginPath();X.arc(p.x,p.y,5/z,0,7);X.fill()
  }
- if(hover54&&!g&&!space&&tool!=='Hand'&&!shapes.includes(tool)&&!['Text','Fill','Move','Lasso'].includes(tool)){
+ if(hover54&&!g&&!space&&tool!=='Hand'&&!shapes.includes(tool)&&!['Text','Bubble','Fill','Move','Lasso'].includes(tool)){
  X.strokeStyle='#4786a7';X.lineWidth=1/z;X.beginPath();X.arc(hover54.x,hover54.y,Math.max(2/z,size*(tool==='Solid Black'?2:['Hatching','Screentone'].includes(tool)?1:.5)),0,7);X.stroke()}
  X.restore()
 }
@@ -790,10 +795,9 @@ function shape54(x,a,b,w){
  x.lineWidth=w;x.lineJoin='round';x.lineCap='round';x.beginPath()
  if(tool==='Frame')x.rect(a.x,a.y,dx,dy)
  if(tool==='Line'){x.moveTo(a.x,a.y);x.lineTo(b.x,b.y)}
- if(tool==='Ellipse'||tool==='Bubble'){
+ if(tool==='Ellipse'){
  let cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,rx=Math.abs(dx)/2,ry=Math.abs(dy)/2
- if(tool==='Ellipse')x.ellipse(cx,cy,rx,ry,0,0,7)
- else{x.ellipse(cx,cy,rx,ry,0,2.05,2*Math.PI+1.72);x.lineTo(cx-rx*.76,cy+ry*1.38);x.closePath();x.save();x.fillStyle='#fff';x.fill();x.restore()}}
+ x.ellipse(cx,cy,rx,ry,0,0,7)}
  if(tool==='Burst'||tool==='Speed Lines'){
  x.save();x.translate(a.x,a.y);x.rotate(Math.atan2(dy,dx))
  for(let k=0;k<r;k++){
@@ -816,10 +820,8 @@ let l=L(),a=g.prev,b=local(l,p),w=size*(tool==='Mapping Pen'?.35:tool==='Solid B
 let x0=Math.min(a.x,b.x),y0=Math.min(a.y,b.y),x1=Math.max(a.x,b.x),y1=Math.max(a.y,b.y),pad=w*1.2+2
 if(tool==='Speed Lines')pad=w*15
 if(tool==='Burst'){let r=Math.hypot(b.x-a.x,b.y-a.y);x0=a.x-r;x1=a.x+r;y0=a.y-r;y1=a.y+r}
-if(tool==='Bubble')y1+=Math.abs(b.y-a.y)*.2
 if((x1-x0+pad*2)*(y1-y0+pad*2)>64000000){say('ลดขนาดพื้นที่วาด');return}
 if(tool==='Ink Splash')pad=w*5
-if(tool==='Text'){y0-=w*6;x1+=g.text.length*w*6;y1+=w*2}
 let map=mode?l.mask:l.tiles,erase=mode==='restore'||tool==='Eraser'
 let dots=Array.from({length:tool==='Ink Splash'?15:0},()=>[b.x+(Math.random()-.5)*8*w,b.y+(Math.random()-.5)*8*w,w*Math.random()**3+.3])
 for(let i=Math.floor((x0-pad)/T);i<=Math.floor((x1+pad)/T);i++)for(let j=Math.floor((y0-pad)/T);j<=Math.floor((y1+pad)/T);j++){
@@ -830,7 +832,6 @@ if(!g.written.has(k)){let c=canvas();if(map[k])ctx(c).drawImage(images.get(map[k
 let x=ctx(images.get(map[k].id));x.save();x.globalAlpha=mode?1:penSet()[1]/100;x.translate(-u,-v);x.strokeStyle=x.fillStyle=mode||tool==='Solid Black'?'black':color;x.lineCap='round';x.lineWidth=w
 if(erase)x.globalCompositeOperation='destination-out'
 if(shapes.includes(tool))shape54(x,a,b,w)
-else if(tool==='Text'){x.font=w*4+'px Tahoma';x.fillText(g.text,b.x,b.y)}
 else if(tool==='Ink Splash'){for(let [i,j,r] of dots){x.beginPath();x.arc(i,j,r,0,7);x.fill()}}
 else{
 if(['Hatching','Screentone'].includes(tool)){x.strokeStyle=x.fillStyle=pattern54(x);x.lineWidth=w*2}
@@ -891,18 +892,24 @@ function preview54(e){
 }
 function pressure(e){return $('penForce').checked&&e.pointerType==='pen'?Math.max(.08,e.pressure*1.35):1}
 C.onpointerdown=e=>{
+textAt=null
 if(gesture55||busyAI||g||!d||e.button===2||exporting)return
 document.activeElement?.blur()
 if(e.altKey||turn||space&&e.shiftKey){gesture55={id:e.pointerId,x:e.clientX,sz:size,angle:angle55,resize:e.altKey};C.setPointerCapture(e.pointerId);return}
-let p=point(e),l=L(),pan=space||e.button===1||tool==='Hand'
+let p=point(e),pan=space||e.button===1||tool==='Hand'
+// Drawing never spoils words: with a text layer selected, the pen goes to the nearest picture layer below it (or above it).
+if(!pan&&!mode&&!settingVP&&L().text&&!['Text','Move','Bubble'].includes(tool)){
+let j=n;while(j>=0&&d.layers[j].text)j--;if(j<0)j=d.layers.findIndex(v=>!v.text)
+if(j<0)return say('เพิ่มเลเยอร์ใหม่ก่อน แล้วค่อยวาด');n=j;refresh();say('วาดลงเลเยอร์ '+L().name)}
+let l=L()
 if(!pan&&settingVP){let j=settingVP-1;settingVP=0;edit(()=>{d.guidePoints??=defaultVP();d.guidePoints[j]=p});return}
+if(!pan&&tool==='Text'){textAt=p;return}
+if(!pan&&tool==='Bubble')return startBox(e,p)
 if(!pan&&(l.locked||!l.visible))return say('เลือกชั้นที่แสดงอยู่และปลดล็อกก่อน')
 if(!pan&&tool!=='Move'){let missing=[...Object.values(l.tiles),...Object.values(l.mask)].filter(t=>!images.has(t.id));if(missing.length){say('กำลังโหลดชั้นนี้');Promise.all(missing.map(t=>fetchTile(t.id))).then(()=>say('พร้อมวาด'));return}}
 if(!pan&&tool==='Fill')return region54([local(l,p)],true)
-let text=!pan&&tool==='Text'?prompt('ข้อความ'):'';if(!pan&&tool==='Text'&&!text)return
 if(!pan&&!['Lasso','Move'].includes(tool))mark()
-g={id:e.pointerId,pan,x:e.offsetX,y:e.offsetY,prev:local(l,p),path:[local(l,p)],written:new Set(),text,group:e.shiftKey&&l.group,filtered:p,force:pressure(e)}
-if(text){draw(p,1);g=null;finish();return}
+g={id:e.pointerId,pan,x:e.offsetX,y:e.offsetY,prev:local(l,p),path:[local(l,p)],written:new Set(),group:e.shiftKey&&l.group,filtered:p,force:pressure(e)}
 C.setPointerCapture(e.pointerId)
 if(!pan&&!mode&&inkTools.includes(tool)){Object.assign(g,{ink:[],tiles:new Map(),processed:0});penPoint(e);return}
 if(!pan&&!shapes.includes(tool)&&!['Lasso','Move'].includes(tool))draw(p,g.force)}
@@ -910,7 +917,7 @@ C.onpointermove=e=>{
 if(gesture55){let v=gesture55,dx=e.clientX-v.x;if(v.resize)width(v.sz+Math.round(dx/3));else changeView(Math.round(v.angle+dx*.45)%360);return}
 if(g?.ink&&g.id===e.pointerId){let pts=e.getCoalescedEvents?.();for(let ev of pts?.length?pts:[e])penPoint(ev);return}
 if(!g){hover54=point(e);schedule();return}
-if(g.id!==e.pointerId)return;let dx=e.offsetX-g.x,dy=e.offsetY-g.y
+if(g.id!==e.pointerId)return;if(g.box)return moveBox(e);let dx=e.offsetX-g.x,dy=e.offsetY-g.y
 if(g.pan){ox+=dx;oy+=dy}
 else if(tool==='Move'){if(!dx&&!dy)return;if(!g.moved){mark();g.moved=true} // a click alone is no change: it keeps Redo
 for(let l of d.layers)if(!l.locked&&(l===L()||g.group&&g.group===l.group)){l.x+=dx/z;l.y+=dy/z}}
@@ -921,11 +928,12 @@ g.force=.45*g.force+.55*pressure(e);draw(g.filtered,g.force)}
 g.x=e.offsetX;g.y=e.offsetY;schedule()}
 C.onpointerleave=()=>{hover54=null;schedule()}
 C.onpointerup=e=>{if(gesture55){gesture55=null;return}if(g?.ink&&g.id===e.pointerId){penPoint(e,true);penRender();return}if(!g||g.pan||g.id!==e.pointerId)return
+if(g.box)return endBox(e)
 if(tool==='Lasso'){let path=g.path;g=null;paint();if(path.length>=3)region54(path,false);return}
 if(shapes.includes(tool)){let b=shapeEnd(e);draw(world(L(),b.x,b.y),1)}
 else if(!['Move','Ink Splash'].includes(tool))draw(point(e),g.force)}
 C.onlostpointercapture=()=>{gesture55=null;if(!g)return;penRender();if(g.ink&&tool==='Eraser')for(let k of g.tiles.keys())trim(L(),k)
-let pan=g.pan||tool==='Lasso'||tool==='Move'&&!g.moved;g=null;if(!pan)finish();else paint()}
+let pan=g.pan||g.box||tool==='Lasso'||tool==='Move'&&!g.moved;g=null;if(!pan)finish();else paint()}
 
 
 function ribbon(x,line,diam,a,start=0,end=line.length){
@@ -1003,13 +1011,13 @@ for(let i=0;i<data.length;i++)if(data[i]){let x=i%T,y=Math.floor(i/T);b[0]=Math.
 if(b[2])put(out.tiles,k,c,b)}
 edit(()=>{d.layers.splice(--n,2,out);mode=''})}catch{say('โหลดเลเยอร์ไม่สำเร็จ')}finally{document.body.inert=false}}
 window.onkeydown=e=>{
-if(libraryDialog.open||$('book').open||$('recovery').open||$('partDialog').open)return
+if(libraryDialog.open||$('book').open||$('recovery').open||$('partDialog').open||$('textDialog').open)return
 let k=e.key.toLowerCase(),code=e.code.replace('Key','');if(/^[A-Z]$/.test(code))k=code.toLowerCase()
 if($('keys55').open){
 if(k==='escape'){assign=null;return}
 if(assign&&/^[A-Z]$/.test(code)){e.preventDefault();if(['R','X','F'].includes(code)){say('R X F สงวนสำหรับมุมมองและสี');return}
 let other=Object.keys(tools).find(t=>tools[t]===code);if(other)tools[other]=tools[assign];tools[assign]=code;assign=null;localStorage.setItem('keys55',JSON.stringify(tools));activateKeys();options55()}return}
-if(g&&tool==='Lasso'&&(k==='escape'||(e.ctrlKey&&k==='d'))){e.preventDefault();g=null;paint();return}
+if(g&&(tool==='Lasso'||g.box)&&(k==='escape'||(e.ctrlKey&&k==='d'))){e.preventDefault();g=null;paint();return}
 if(!d||busyAI||g||exporting||gesture55)return
 if(e.ctrlKey||e.metaKey){
 if(['s','j','t','g','z','y','e','enter'].includes(k)||k==='n'&&e.shiftKey)e.preventDefault();else return

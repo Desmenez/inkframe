@@ -218,6 +218,27 @@ def detail(p):
 
 
 import hashlib,zipfile
+def fonts():
+    """Every font family of this computer: [{name, thai}]. Only names, asked from Windows; nothing is read from the font files."""
+    import ctypes
+    from ctypes import wintypes as w
+    class LogFont(ctypes.Structure):
+        _fields_=[(k,w.LONG) for k in ('height','width','escapement','orientation','weight')]+[(k,w.BYTE) for k in ('italic','underline','strikeout','charset','out','clip','quality','pitch')]+[('face',w.WCHAR*32)]
+    found={}
+    kind=ctypes.WINFUNCTYPE(ctypes.c_int,ctypes.POINTER(LogFont),ctypes.c_void_p,w.DWORD,w.LPARAM)
+    def one(font,metric,type_,data):
+        name=font.contents.face
+        if name and name[0]!='@' and not type_&1 and name not in ('Modern','Roman','Script'):
+            found[name]=found.get(name,False) or font.contents.charset&255==222
+        return 1
+    user,gdi=ctypes.WinDLL('user32'),ctypes.WinDLL('gdi32')
+    user.GetDC.argtypes=[w.HWND];user.GetDC.restype=w.HDC
+    user.ReleaseDC.argtypes=[w.HWND,w.HDC]
+    gdi.EnumFontFamiliesExW.argtypes=[w.HDC,ctypes.POINTER(LogFont),kind,w.LPARAM,w.DWORD]
+    dc=user.GetDC(None)
+    try:gdi.EnumFontFamiliesExW(dc,ctypes.byref(LogFont(charset=1)),kind(one),0,0)
+    finally:user.ReleaseDC(None,dc)
+    return [dict(name=k,thai=v) for k,v in sorted(found.items())]
 folder=root/'v058'/'project'
 folder.mkdir(exist_ok=True)
 doc=folder/'project.inkframe'
@@ -433,6 +454,7 @@ class Handler(BaseHTTPRequestHandler):
                 typ='image/png'
                 out=assets(key=self.path[8:])
             elif self.path=='/preset':out=preset()
+            elif self.path=='/fonts':out=json.dumps(fonts(),ensure_ascii=False).encode('utf8')
             elif self.path=='/models':out=json.dumps(dict(model=models('checkpoints'),lora=models('loras'))).encode()
             elif self.path=='/history':out=json.dumps(listing()).encode()
             elif re.fullmatch('/history/[a-z0-9_]+',self.path):out=(history/(self.path.split('/')[-1]+'.json')).read_bytes()
