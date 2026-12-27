@@ -69,6 +69,7 @@ body>header button:hover{background:#3b4049}body>header #lib{background:#363c36;
 <small>SUBJECT · ประเภทภาพ</small>
 <select id=subject57 style="width:100%"><option value=free>ทั่วไป</option><option value=animal>Animal · สัตว์</option><option value=human>Human · คน</option><option value=object>Object · สิ่งของ</option><option value=background>Background · ฉาก</option><option value=effect>Effect · เอฟเฟกต์</option></select>
 <label><input type=checkbox id=ref57> ใช้ภาพอ้างอิง P11 (มีคน)</label>
+<div id=charBox><select id=char60 style="width:100%"></select><div id=charMore hidden><canvas id=charThumb width=96 height=96></canvas><label>ความเหมือน <output id=charV></output><input id=charPower type=range min=.1 max=1.2 step=.05 value=.6></label></div></div>
 <select id=crop57 style="width:100%"><option value=all>ทั้งเลเยอร์</option><option value=smart>Smart Crop · ลดเส้นหลง</option><option value=manual>กรอบที่เลือก</option></select><button id=region57>ลากเลือกพื้นที่เจน</button>
 <details><summary>Negative Prompt / ตรวจคำสั่ง</summary><textarea id=neg57 rows=5 style="width:100%"></textarea><pre id=inspect57 style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"></pre></details>
 <select id=kind style="width:100%"><option value=character>Character · โปร่งใส</option><option value=full>Full Scene</option><option value=bg>Background</option><option value=line>Lineart · โปร่งใส</option><option value=cut>ตัดพื้นหลังเท่านั้น</option></select>
@@ -345,7 +346,7 @@ $('dir58').replaceChildren(...['auto',...list].map(k=>new Option(views58[k][0],k
 function preset58(){
 let dark=$('pack58').value==='dark'
 for(let [k,v] of Object.entries(dark?{sk:.16,mix58:.25,ink58:85,cfg58:6.5,steps58:28}:{sk:.65,mix58:.55,ink58:75,cfg58:5.5,steps58:28}))$(k).value=v
-$('ref57').checked=!dark&&$('subject57').value==='human';$('power').disabled=!$('ref57').checked
+$('ref57').checked=!dark&&$('subject57').value==='human'&&!d?.charRef;$('power').disabled=!$('ref57').checked
 $('sv').textContent=$('sk').value;plan57()}
 $('pack58').onchange=preset58
 function styleParams(){
@@ -405,7 +406,7 @@ let t=$('subject57').value,k=$('kind').value,ref=$('ref57').checked,stylePower=r
 let hint={animal:'animal focus, natural animal anatomy, no humans',human:'human character',object:'inanimate object focus, no humans',background:'scenery, empty environment, no humans',effect:'ink effect, no humans',free:''}[t]
 let suffix={character:'isolated subject, pure white background, no scenery',full:'detailed manga panel',bg:'background scenery, no humans',line:'black linework on white, no shading',cut:''}[k]
 let plan=compose58(t,k,hint,suffix,$('neg57').value.trim()),{prompt,negative}=plan
-$('inspect57').textContent=k==='cut'?'ตัดพื้นหลังโดยไม่เจน':'Positive\nmonochrome, manga, greyscale, black ink, high contrast, '+prompt+', masterpiece, best quality, very aesthetic\n\nNegative\n'+negative+'\n\nP11 reference '+stylePower+' · Sketch '+$('sk').value+' · Seed '+$('seedAI').value
+$('inspect57').textContent=k==='cut'?'ตัดพื้นหลังโดยไม่เจน':'Positive\nmonochrome, manga, greyscale, black ink, high contrast, '+prompt+', masterpiece, best quality, very aesthetic\n\nNegative\n'+negative+'\n\nP11 reference '+stylePower+' · Sketch '+$('sk').value+' · Seed '+$('seedAI').value+(d?.charRef?' · Character reference '+charPower60():'')
 return {...plan,stylePower,subject:t}}
 const noPeople=', human, person, people, man, woman, boy, girl, 1girl, 1boy, human face, human hair, portrait, humanoid, anthropomorphic'
 function negative57(t){return 'color, text, watermark, signature, blurry, low quality, photorealistic, 3d'+(['human','free'].includes(t)?'':noPeople)}
@@ -413,7 +414,7 @@ function subject57(){directions58();
 let t=$('subject57').value
 $('kind').value=({human:'character',animal:'full',background:'bg',object:'full',effect:'line',free:'full'})[t]
 $('neg57').value=negative57(t)
-$('ref57').checked=t==='human'&&$('pack58').value!=='dark';$('power').disabled=!$('ref57').checked
+$('ref57').checked=t==='human'&&$('pack58').value!=='dark'&&!d?.charRef;$('power').disabled=!$('ref57').checked
 $('crop57').value=['animal','object'].includes(t)?'smart':'all';plan57()}
 $('subject57').onchange=subject57
 $('configAI').addEventListener('input',()=>{$('power').disabled=!$('ref57').checked;plan57()})
@@ -457,6 +458,42 @@ subject57()
 // k = page px in one stored px: 1, or more when the whole size would be over the limit.
 function docBox(l,b,k=1){let p=[[b.x,b.y],[b.r,b.y],[b.x,b.b],[b.r,b.b]].map(v=>world(l,...v)),e=1e-6,xs=p.map(v=>v.x/k),ys=p.map(v=>v.y/k)
 return {x:Math.floor(Math.min(...xs)+e),y:Math.floor(Math.min(...ys)+e),r:Math.ceil(Math.max(...xs)-e),b:Math.ceil(Math.max(...ys)-e)}}
+// Character reference: the AI also looks at the drawing of another layer, so a new sketch gives the same character. The project keeps only the id of the layer and the strength; the picture is read again each time.
+const charPower60=()=>d.charPower??.6
+async function charImage(l,size){
+let b=bounds(l);if(!b)return null
+let w=b.r-b.x,h=b.b-b.y;if(w*h>40000000||Math.max(w,h)>16384)throw Error('เลเยอร์ตัวละครอ้างอิงใหญ่เกินไป')
+let full=canvas(w,h),args=[ctx(full),w,h,1,-b.x,-b.y,[{...l,x:0,y:0,s:1,r:0,fx:1,fy:1,alpha:100,blend:'source-over',visible:true}],false,true]
+await Promise.all(render(...args));render(...args)
+let k=Math.min(1,size/Math.max(w,h)),W=Math.max(1,Math.round(w*k)),H=Math.max(1,Math.round(h*k)),c=canvas(W,H),x=ctx(c)
+x.imageSmoothingQuality='high';x.fillStyle='white';x.fillRect(0,0,W,H);x.drawImage(full,0,0,W,H)
+let a=x.getImageData(0,0,W,H).data,u=W,v=H,r=-1,t=-1
+for(let i=0;i<W*H;i++)if(a[4*i]<225){let p=i%W,q=Math.floor(i/W);u=Math.min(u,p);v=Math.min(v,q);r=Math.max(r,p);t=Math.max(t,q)}
+if(r<0)return null
+let pad=Math.ceil(Math.max(r-u,t-v)*.04)+1,out=canvas(r-u+1+2*pad,t-v+1+2*pad),y=ctx(out)
+y.fillStyle='white';y.fillRect(0,0,out.width,out.height);y.drawImage(c,u,v,r-u+1,t-v+1,pad,pad,r-u+1,t-v+1)
+return out}
+async function charFor(src){
+if(!d.charRef)return null
+let l=d.layers.find(v=>v.id===d.charRef)
+if(!l)throw Error('เลเยอร์ตัวละครอ้างอิงถูกลบแล้ว • เลือกเลเยอร์ใหม่ หรือเลือก "ไม่ใช้"')
+if(l===src)throw Error('เลเยอร์นี้เป็นตัวละครอ้างอิงอยู่ • เลือกเลเยอร์ร่างอันใหม่ก่อนเจน')
+let c;try{c=await charImage(l,1024)}catch(e){throw e instanceof DOMException?Error('โหลดเลเยอร์ตัวละครอ้างอิงไม่ได้ • ลองใหม่'):e}
+if(!c)throw Error('เลเยอร์ตัวละครอ้างอิงว่าง • เลือกเลเยอร์ที่มีภาพ')
+return {ref:c.toDataURL(),weight:charPower60()}}
+let charKey=''
+function char60(){
+let s=$('char60'),l=d.layers.find(v=>v.id===d.charRef)
+s.replaceChildren(new Option('ไม่ใช้',''),...d.layers.filter(v=>v===l||Object.keys(v.tiles).length).reverse().map(v=>new Option(v.name,v.id)))
+if(d.charRef&&!l)s.append(new Option('เลเยอร์ถูกลบแล้ว • เลือกใหม่',d.charRef))
+s.value=d.charRef||'';$('charMore').hidden=!l;$('charPower').value=charPower60();$('charV').value=(+$('charPower').value).toFixed(2)
+let key=l?JSON.stringify([l.id,l.tiles,l.mask]):'';if(key===charKey)return
+charKey=key;let t=$('charThumb'),x=ctx(t);x.clearRect(0,0,96,96)
+if(l)charImage(l,192).then(c=>{if(key!==charKey||!c)return
+let k=96/Math.max(c.width,c.height),w=c.width*k,h=c.height*k;x.fillStyle='white';x.fillRect(0,0,96,96);x.drawImage(c,(96-w)/2,(96-h)/2,w,h)}).catch(()=>{if(key===charKey)charKey=''})}
+$('char60').onchange=()=>{let id=$('char60').value;edit(()=>{if(id)d.charRef=id;else delete d.charRef});if(id){$('ref57').checked=false;$('power').disabled=true}plan57()}
+$('charPower').oninput=()=>{$('charV').value=(+$('charPower').value).toFixed(2)}
+$('charPower').onchange=()=>{edit(()=>{d.charPower=+$('charPower').value});plan57()}
 async function generateAI(){
 if(busyAI||g||exporting)return
 let src=L(),b=bounds(src)
@@ -470,6 +507,7 @@ if(w*h>40000000||Math.max(w,h)>16384)return showAI('เลเยอร์ให�
 lockAI(true);showAI('กำลังอ่าน '+src.name+'…')
 try{
 await save();if(dirty)throw Error('บันทึกงานก่อนเจนไม่สำเร็จ')
+let char=kind==='cut'?null:await charFor(src)
 let crop=canvas(w,h),args=[ctx(crop),w,h,1,-b.x,-b.y,[{...src,x:0,y:0,s:1,r:0,fx:1,fy:1,alpha:100,blend:'source-over'}],false,true]
 await Promise.all(render(...args));render(...args)
 if(!ctx(crop).getImageData(0,0,w,h).data.some((v,i)=>i%4===3&&v))throw Error('ไม่พบเส้นที่มองเห็น')
@@ -488,7 +526,7 @@ let ratio=Math.max(.5,Math.min(2,w/h)),W=Math.round(Math.sqrt(921600*ratio)/64)*
 let input=canvas(W,H),x=ctx(input);x.fillStyle='white';x.fillRect(0,0,W,H);if(turned){x.setTransform(s,0,0,s,dx-b.x*s,dy-b.y*s);x.transform(m.a,m.b,m.c,m.d,m.e,m.f);x.drawImage(crop,area.x,area.y)}else x.drawImage(crop,dx,dy,w*s,h*s)
 let preset=await presetAI()
 let plan=plan57();stylePower=plan.stylePower
-let opts={...options58(preset,input.toDataURL(),seed,strength,plan),recipe:{prompt,kind,settings58:settingsAI()}}
+let opts={...options58(preset,input.toDataURL(),seed,strength,plan),...char,recipe:{prompt,kind,settings58:settingsAI()}}
 showAI('กำลังเจน '+src.name+' • Seed '+seed)
 let z=await (await post('/generate',opts)).json();historyId=z.id
 let im=new Image();im.src=z.art;await im.decode()
@@ -502,7 +540,7 @@ let im=new Image();im.src=result;await im.decode()
 let place={};if(turned){let q=home(src).multiply(m.inverse());place={x:0,y:0,s:k,r:0,fx:1,fy:1,home:[q.a,q.b,q.c,q.d,q.e,q.f]}}
 if(turned&&$('crop57').value==='manual'){let c=canvas(area.r-area.x,area.b-area.y),x=ctx(c),q=m.inverse();x.translate(-area.x,-area.y);x.transform(q.a,q.b,q.c,q.d,q.e,q.f);x.drawImage(im,b.x,b.y);im=c;b=area;w=c.width;h=c.height;place={}}
 // The AI drew a new picture: a faint sketch does not make it faint, and it is Normal. With a chosen region the result also holds the rest of the sketch: it keeps the blend mode of the sketch, and the opacity of the sketch goes into the pixels outside the region (fade), so the page there looks the same. Cutting the background keeps the user's own drawing, so it keeps its opacity and blend mode.
-let out={...src,...place,alpha:kind==='cut'?src.alpha:100,blend:kind==='cut'||$('crop57').value==='manual'?src.blend:'source-over',id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id,instruction:undefined,repairSeed:undefined,denoise:undefined} // a new picture has no repair values
+let out={...src,...place,alpha:kind==='cut'?src.alpha:100,blend:kind==='cut'||$('crop57').value==='manual'?src.blend:'source-over',id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id,instruction:undefined,repairSeed:undefined,denoise:undefined,charRef:char?d.charRef:undefined,charPower:char?.weight} // a new picture has no repair values
 for(let i=Math.floor(b.x/T);i<Math.ceil(b.r/T);i++)for(let j=Math.floor(b.y/T);j<Math.ceil(b.b/T);j++){
 let c=canvas(),u=b.x-i*T,v=b.y-j*T;ctx(c).drawImage(im,u,v)
 put(out.tiles,[i,j],c,[Math.max(0,u),Math.max(0,v),Math.min(T,u+w),Math.min(T,v+h)])}
@@ -528,7 +566,7 @@ on('accept',async()=>{let out=candidate;if(!out)return;restoring=false;paths=[];
 
 
 on('legacy',async()=>{await save();if(!dirty)location.href='/ai'})
-function refresh(){versionList(); $('sourceAI').textContent='SOURCE  /  '+L().name;
+function refresh(){versionList();char60(); $('sourceAI').textContent='SOURCE  /  '+L().name;
 let l=L();$('list').replaceChildren();d.layers.forEach((item,j)=>{let row=document.createElement('div'),v=document.createElement('button'),label=document.createElement('span'),img=new Image()
 row.className=j===n?'active':'';v.textContent=item.visible?'◉':'○';label.textContent=(item.locked?'🔒 ':'')+(item.group?'['+item.group+'] ':'')+item.name;label.title=label.textContent
 let t=Object.values(item.tiles)[0];if(t){let c=images.get(t.id);if(c){let thumb=canvas(54,54);ctx(thumb).drawImage(c,0,0,54,54);img.src=thumb.toDataURL()}else img.src='/tile/'+t.id}

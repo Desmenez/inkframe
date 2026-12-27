@@ -113,6 +113,7 @@ words.querySelector('summary').textContent = 'คำที่ไม่ต้อ�
 const parts = [
   ...field('ภาพนี้คืออะไร', chips('subject57', 3, {human: 'คน', animal: 'สัตว์', object: 'สิ่งของ', background: 'ฉาก', effect: 'เอฟเฟกต์', free: 'ทั่วไป'})),
   ...field('บรรยายภาพ', $('promptAI')),
+  ...field('ตัวละครอ้างอิง', $('charBox'), el('p', {className: 'hint6', textContent: 'เลือกเลเยอร์ที่มีตัวละครเดิม แล้วเจนจากร่างมุมใหม่ ไม่ใช้กับซ่อมเฉพาะจุดและตัดพื้นหลัง'})),
   ...field('ทิศทางและท่าทาง', $('dir58'), $('action58')),
   ...field('สไตล์หมึก', chips('pack58', 2, {dark: 'Dark Ink B', base: 'P Manga'}), slider('sk', 'sv', 'ยึดตามเส้นร่าง')),
   ...field('ผลลัพธ์', chips('kind', 2, {character: 'ตัวละคร โปร่งใส', line: 'ลายเส้น โปร่งใส', full: 'ภาพเต็มฉาก', bg: 'ฉากหลัง'})),
