@@ -1,4 +1,4 @@
-# INKFRAME 0.5.10
+# INKFRAME 0.6.0
 Open this directory as the repository. Projects, library, history and runtime files live in the sibling Workspace. Keep E:\INKFRAME-Studio\Engine for ComfyUI and Python. Close the tray app before rebuilding. In PowerShell from E:\INKFRAME-Studio\Dev run
 
 ~~~powershell

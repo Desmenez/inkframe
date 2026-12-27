@@ -3,7 +3,7 @@ Edit the files in src, close INKFRAME, then run: python -B src/build.py"""
 import hashlib, re
 from pathlib import Path
 src = Path(__file__).resolve().parent
-VERSION = '0.5.10'
+VERSION = '0.6.0'
 page = (src / 'index.base.html').read_bytes().decode('utf8')
 read = lambda *names: [(src / f).read_text('utf8') for f in names]
 css = read('ui06.css', 'pose3d-panel.css', 'pose3d-app.css')
