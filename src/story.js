@@ -2,7 +2,7 @@
    Every episode is its own project file; pictures and library are shared, character references are shared in a story.
    Opening an episode loads the page again (/ep/<id>), so nothing of one episode (undo, late saves) can reach another. */
 let story62=null,sent62='',wait62=Promise.resolve()
-function sharedChars(){let home=now62()?.story;return (story62?.chars||[]).filter(c=>story62.items.find(v=>v.id===c.ep)?.story===home)}
+function sharedChars(){let home=now62()?.story;return (story62?.chars||[]).filter(c=>story62.items.find(v=>v.id===c.ep)?.story===home||c.also?.includes(home))}
 const now62=()=>story62?.items.find(v=>v.id===EP)
 const book62=()=>story62?.stories?.find(v=>v.id===now62()?.story)
 function episodeName(){let v=now62(),b=book62();return v&&b?' - '+(b.name+' - '+v.name).replace(/[\\/:*?"<>|]/g,'_'):''}

@@ -24,11 +24,13 @@ button{cursor:pointer}button:hover{border-color:var(--draw)}button:disabled{opac
 #bin{margin-top:30px}#bin summary{cursor:pointer;color:var(--dim)}#gone div{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 dialog{width:min(420px,94vw);background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:12px;padding:22px}dialog::backdrop{background:#000a}
 dialog h2{margin:0 0 14px;font-size:18px}dialog label{display:block;margin-bottom:12px;color:var(--dim)}dialog label input{display:block;width:100%;margin-top:4px;color:#eceef2}
-#size{display:grid;grid-template-columns:1fr 1fr;gap:12px}dialog menu{display:flex;justify-content:flex-end;gap:8px;margin:6px 0 0;padding:0}
+#size{display:grid;grid-template-columns:1fr 1fr;gap:12px}#picks{max-height:46vh;overflow:auto;margin-bottom:10px}dialog label.tick{display:flex;align-items:center;gap:10px;margin:0;padding:7px 2px;color:#eceef2;cursor:pointer}dialog label.tick input{display:inline;width:auto;margin:0;accent-color:var(--draw)}#every{border-bottom:1px solid var(--line)}#pack p{min-height:21px;margin:0 0 10px;color:var(--dim)}#pack p.bad{color:#ffd38a}dialog select{display:block;width:100%;margin-top:4px;font:inherit;color:#eceef2;background:var(--up);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+.row+.row{margin-top:5px}.row+.row button{flex:1}
+dialog menu{display:flex;justify-content:flex-end;gap:8px;margin:6px 0 0;padding:0}
 </style>
 <header><b>INK<em>FRAME</em></b><span id=note role=status></span></header>
 <main hidden>
-<div id=top><button id=back>‹ ทุกเรื่อง</button><h1 id=head>เรื่องของฉัน</h1><input id=title maxlength=120 aria-label="ชื่อเรื่อง" title="กดเพื่อเปลี่ยนชื่อเรื่อง"><button id=add class=main></button></div>
+<div id=top><button id=back>‹ ทุกเรื่อง</button><h1 id=head>เรื่องของฉัน</h1><input id=title maxlength=120 aria-label="ชื่อเรื่อง" title="กดเพื่อเปลี่ยนชื่อเรื่อง"><button id=zip>ส่งออก ZIP</button><button id=add class=main></button></div>
 <button id=go></button>
 <div id=grid></div><p id=empty></p>
 <details id=bin><summary></summary><div id=gone></div></details>
@@ -36,6 +38,10 @@ dialog h2{margin:0 0 14px;font-size:18px}dialog label{display:block;margin-botto
 <dialog id=make><form><h2></h2><label>ชื่อ<input id=name maxlength=120 autocomplete=off></label>
 <div id=size><label>กว้าง (px)<input id=w type=number min=256 max=8192 required></label><label>สูง (px)<input id=h type=number min=256 max=200000 required></label></div>
 <menu><button type=button id=no>ยกเลิก</button><button class=main>สร้าง</button></menu></form></dialog>
+<dialog id=pack><form><h2>ส่งออก ZIP</h2><label class=tick id=every><input id=all type=checkbox>ทุกตอน</label><div id=picks></div><p id=step role=status></p>
+<menu><button type=button id=halt>ยกเลิก</button><button class=main id=run>ส่งออก</button></menu></form></dialog>
+<dialog id=shift><form><h2></h2><label>ย้ายไปเรื่อง<select id=to></select></label>
+<menu><button type=button id=stay>ยกเลิก</button><button class=main>ย้าย</button></menu></form></dialog>
 <script>
 // First page: stories > episodes (#<story id>) > the canvas (/ep/<id>).
 if(localStorage.getItem('send05'))location.replace('/ep/'+(localStorage.getItem('episode62')||'1')) // a picture sent from the AI page goes into the last episode
@@ -47,7 +53,7 @@ const live=id=>db.items.filter(v=>v.story===id&&!v.trash)
 const when=t=>t?'แก้ล่าสุด '+new Date(t*1000).toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'ยังไม่ได้วาด'
 async function call(data){
  let r=await fetch('/story',data&&{method:'POST',body:JSON.stringify(data)})
- if(!r.ok)throw Error(r.statusText==='locked'?'ไฟล์ถูกโปรแกรมอื่นใช้อยู่ ลองใหม่อีกครั้ง':'ทำไม่สำเร็จ ลองใหม่อีกครั้ง')
+ if(!r.ok)throw Error({locked:'ไฟล์ถูกโปรแกรมอื่นใช้อยู่ ลองใหม่อีกครั้ง',action:'ปิด INKFRAME แล้วเปิดใหม่ก่อน จึงใช้ปุ่มนี้ได้',missing:'ตอนนี้ยังไม่ได้วาด',damaged:'เปิดไฟล์ของตอนนี้ไม่ได้'}[r.statusText]||'ทำไม่สำเร็จ ลองใหม่อีกครั้ง')
  db=await r.json();return db}
 async function act(data,then=draw){if(busy)return;busy=true;note('');try{let s=await call(data);then(s)}catch(e){console.error(e);note(e.message==='Failed to fetch'?'ติดต่อโปรแกรมไม่ได้ เปิด INKFRAME ใหม่':e.message)}finally{busy=false}}
 const open=id=>{location.href='/ep/'+id}
@@ -56,14 +62,14 @@ function rename(input,action,v){input.value=v.name
   // The page is not drawn again: a click on another button at the same moment must still arrive.
   call({action,id:v.id,name}).then(()=>{v.name=name;note('')}).catch(e=>{input.value=v.name;note(e.message)})}
  input.onkeydown=e=>{if(e.key==='Enter')input.blur()}}
-function card(v,{thumb,mark,info,action,go,buttons}){
+function card(v,{thumb,mark,info,action,go,buttons,more}){
  let name=make('input',{maxLength:120,title:'กดเพื่อเปลี่ยนชื่อ'});name.setAttribute('aria-label','ชื่อ');rename(name,action,v)
  let pic=make('button',{className:'pic',title:'เปิด '+v.name,onclick:go},thumb?make('img',{src:thumb,alt:'',draggable:false}):make('span',{textContent:'ยังไม่มีภาพ'}),...(mark?[make('i',{textContent:mark})]:[]))
- return make('div',{className:'card'},pic,name,make('small',{textContent:info}),make('div',{className:'row'},make('button',{textContent:'เปิด',onclick:go}),...buttons))}
+ return make('div',{className:'card'},pic,name,make('small',{textContent:info}),make('div',{className:'row'},make('button',{textContent:'เปิด',onclick:go}),...buttons),...(more?[make('div',{className:'row'},...more)]:[]))}
 function draw(){
  let s=here(),grid=$('grid'),gone;document.querySelector('main').hidden=false
  if(location.hash&&!s)history.replaceState(null,'','/')
- $('back').hidden=$('title').hidden=!s;$('head').hidden=!!s;$('add').textContent=s?'＋ เพิ่มตอน':'＋ เรื่องใหม่';document.title=(s?s.name+' • ':'')+'INKFRAME'
+ $('back').hidden=$('title').hidden=!s;$('zip').hidden=!s||!live(s.id).length;$('head').hidden=!!s;$('add').textContent=s?'＋ เพิ่มตอน':'＋ เรื่องใหม่';document.title=(s?s.name+' • ':'')+'INKFRAME'
  let last=db.items.find(v=>v.id===localStorage.getItem('episode62')&&!v.trash),of=last&&db.stories.find(q=>q.id===last.story&&!q.trash)
  $('go').hidden=!!s||!of
  if(!s&&of){$('go').replaceChildren(...(last.thumb?[make('img',{src:last.thumb,alt:''})]:[]),make('span',{},make('small',{textContent:'ทำต่อจากครั้งก่อน'}),make('b',{textContent:of.name+' › '+last.name})),'เปิด ›');$('go').onclick=()=>open(last.id)}
@@ -72,7 +78,9 @@ function draw(){
   grid.replaceChildren(...list.map((v,i)=>{
    let e=card(v,{thumb:v.thumb,mark:String(i+1),info:when(v.saved),action:'rename',go:()=>open(v.id),buttons:[
     make('button',{textContent:'◀',title:'เลื่อนไปก่อนหน้า',disabled:!i,onclick:()=>act({action:'move',id:v.id,before:list[i-1].id})}),
-    make('button',{textContent:'▶',title:'เลื่อนไปถัดไป',disabled:i===list.length-1,onclick:()=>act({action:'move',id:v.id,before:list[i+2]?.id})}),
+    make('button',{textContent:'▶',title:'เลื่อนไปถัดไป',disabled:i===list.length-1,onclick:()=>act({action:'move',id:v.id,before:list[i+2]?.id})})],more:[
+    make('button',{textContent:'สำเนา',title:'ทำสำเนาตอนนี้ แก้แล้วไม่กระทบตอนเดิม',onclick:()=>act({action:'copy',id:v.id,name:v.name.slice(0,108)+' (สำเนา)'},()=>{draw();note('ทำสำเนาแล้ว')})}),
+    make('button',{textContent:'ย้าย',title:'ย้ายตอนนี้ไปเรื่องอื่น',onclick:()=>send(v)}),
     make('button',{textContent:'ลบ',title:'ย้ายไปถังขยะ เอากลับมาได้',onclick:()=>act({action:'trash',id:v.id,trash:true})})]}),pic=e.firstChild
    pic.draggable=true;pic.ondragstart=q=>{drag=v.id;q.dataTransfer.effectAllowed='move';q.dataTransfer.setData('text/plain',v.name)};pic.ondragend=()=>{drag=null}
    e.ondragover=q=>{if(drag&&drag!==v.id){q.preventDefault();e.classList.add('over')}};e.ondragleave=()=>e.classList.remove('over')
@@ -97,6 +105,61 @@ $('make').querySelector('form').onsubmit=e=>{e.preventDefault();let s=here(),nam
  $('make').close()
  if(s)act({action:'add',story:s.id,name:name||'ตอนที่ '+(live(s.id).length+1),w:+$('w').value,h:+$('h').value},r=>{draw();open(r.added)})
  else act({action:'story',name:name||$('name').placeholder},r=>{location.hash=r.added;ask()})}
+
+/* ---------- move an episode to another story ---------- */
+let moving
+function send(v){moving=v;$('shift').querySelector('h2').textContent='ย้าย "'+v.name+'"'
+ $('to').replaceChildren(...db.stories.filter(q=>!q.trash&&q.id!==v.story).map(q=>new Option(q.name,q.id)),new Option('＋ เรื่องใหม่',''));$('shift').showModal()}
+$('stay').onclick=()=>$('shift').close()
+$('shift').querySelector('form').onsubmit=e=>{e.preventDefault();let story=$('to').value,name=story?$('to').selectedOptions[0].text:'เรื่องที่ '+(db.stories.length+1),v=moving
+ $('shift').close();act({action:'send',id:v.id,story,name},()=>{draw();note('ย้าย "'+v.name+'" ไปเรื่อง "'+name+'" แล้ว')})}
+
+/* ---------- export episodes: one ZIP, a folder for each ---------- */
+// The drawing code below is put in by build.py from the canvas page.
+const T=512,canvas=(w=T,h=T)=>Object.assign(document.createElement('canvas'),{width:w,height:h}),ctx=c=>c.getContext('2d'),images=new Map(),pending=new Map()
+let d,show=false,tool='',z=1,halted=false,packing=false
+function fetchTile(id){if(!pending.has(id)){let im=new Image();im.src='/tile/'+id;pending.set(id,im.decode().then(()=>images.set(id,im)).finally(()=>pending.delete(id)))}return pending.get(id)}
+/*RENDER*/
+const crcs=Uint32Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?n>>>1^0xedb88320:n>>>1;return n})
+function zipper(){                               // PNG is already compressed, so files are only stored
+ let parts=[],index=[],at=0,now=new Date(),time=now.getHours()<<11|now.getMinutes()<<5|now.getSeconds()>>1,day=now.getFullYear()-1980<<9|now.getMonth()+1<<5|now.getDate()
+ const bytes=(...v)=>{let a=[];for(let [n,size] of v)for(let i=0;i<size;i++)a.push(n>>>8*i&255);return new Uint8Array(a)}
+ return {async add(name,blob){let c=-1;for(let b of new Uint8Array(await blob.arrayBuffer()))c=crcs[(c^b)&255]^c>>>8
+   let label=new TextEncoder().encode(name),same=[[20,2],[0x800,2],[0,2],[time,2],[day,2],[~c>>>0,4],[blob.size,4],[blob.size,4],[label.length,2],[0,2]]
+   if(at+blob.size>4e9||index.length>65000)throw Error('ไฟล์ใหญ่เกิน 4 GB เลือกน้อยตอนลง')
+   index.push(bytes([0x02014b50,4],[20,2],...same,[0,2],[0,2],[0,2],[0,4],[at,4]),label)
+   parts.push(bytes([0x04034b50,4],...same),label,blob);at+=30+label.length+blob.size},
+  end(){let size=index.reduce((a,v)=>a+v.length,0),count=index.length/2
+   return new Blob([...parts,...index,bytes([0x06054b50,4],[0,2],[0,2],[count,2],[count,2],[size,4],[at,4],[0,2])],{type:'application/zip'})}}}
+const safe=t=>t.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,60).replace(/[. ]+$/,'')||'_'
+async function exportAll(s,list,all){
+ let zip=zipper(),count=0
+ for(let [j,v] of list.entries()){try{
+  let r=await fetch(v.id==='1'?'/canvas':'/canvas/'+v.id);if(!r.ok)throw Error(r.statusText==='locked'?'ไฟล์ถูกโปรแกรมอื่นใช้อยู่ ลองใหม่อีกครั้ง':'เปิดไฟล์ไม่ได้')
+  d=await r.json()||{w:1600,h:24000,slice:1280,layers:[]}
+  let folder=String(all.indexOf(v)+1).padStart(2,'0')+' '+safe(v.name)+'/',total=Math.ceil(d.h/d.slice)
+  for(let y=0,k=1;y<d.h;y+=d.slice,k++){if(halted)return
+   $('step').textContent='ตอน '+(j+1)+' / '+list.length+' • ภาพ '+k+' / '+total
+   let c=canvas(d.w,Math.min(d.slice,d.h-y)),args=[ctx(c),c.width,c.height,1,0,-y,d.layers],waits=render(...args)
+   if(waits.length){await Promise.all(waits).catch(()=>{throw Error('ภาพบางส่วนหายหรือเปิดไม่ได้')});render(...args)}
+   let blob=await new Promise(done=>c.toBlob(done));c.width=1;if(!blob)throw Error('สร้างภาพไม่ได้')
+   await zip.add(folder+String(k).padStart(4,'0')+'.png',blob);count++
+   if(images.size>150)images.clear()}               // about 150 MB; the next picture loads what it needs again
+ }catch(e){console.error(e);throw Error('ส่งออกไม่ได้ • ตอน "'+v.name+'": '+(e.message==='Failed to fetch'?'ติดต่อโปรแกรมไม่ได้':e.message))}finally{images.clear()}}
+ if(halted)return
+ let a=make('a',{href:URL.createObjectURL(zip.end()),download:safe(s.name)+'.zip'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);return count}
+const ticks=()=>[...$('picks').querySelectorAll('input')]
+function ticked(){let on=ticks().filter(t=>t.checked).length;$('all').checked=on===ticks().length;$('all').indeterminate=on>0&&on<ticks().length;$('run').disabled=packing||!on}
+$('zip').onclick=()=>{if(packing)return;$('picks').replaceChildren(...live(here().id).map((v,i)=>make('label',{className:'tick'},make('input',{type:'checkbox',checked:true,value:v.id,onchange:ticked}),(i+1)+'. '+v.name)))
+ $('step').textContent='';$('step').className='';ticked();$('pack').showModal()}
+$('all').onchange=()=>{for(let t of ticks())t.checked=$('all').checked;ticked()}
+$('halt').onclick=()=>$('pack').close();$('pack').onclose=()=>{halted=true}
+$('pack').querySelector('form').onsubmit=async e=>{e.preventDefault();if(packing)return
+ let s=here(),all=live(s.id),ids=ticks().filter(t=>t.checked).map(t=>t.value),list=all.filter(v=>ids.includes(v.id));if(!list.length)return
+ packing=true;halted=false;note('');$('step').className='';for(let t of [$('all'),$('run'),...ticks()])t.disabled=true
+ try{let count=await exportAll(s,list,all);if(count){$('pack').close();note('ส่งออกแล้ว '+list.length+' ตอน • '+count+' ภาพ')}}
+ catch(e){$('step').className='bad';$('step').textContent=e.message}
+ finally{packing=false;for(let t of [$('all'),...ticks()])t.disabled=false;ticked()}}
 window.onhashchange=()=>{if(db){note('');draw();scrollTo(0,0)}}
 window.addEventListener('pageshow',e=>{if(e.persisted)act()})
 act()

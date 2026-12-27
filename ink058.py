@@ -397,6 +397,33 @@ def new_episode(s,p):
     data=dict(w=p['w'],h=p['h'],slice=before.get('slice') or 1280,layers=layers,activeLayer=layers[1]['id'],revision=1,story=p['story'])
     if any(c['id']==before.get('charRef') for c in s['chars']):data.update({k:before[k] for k in ('charRef','charBox','charPower') if k in before})
     return data
+def copy_episode(ep,home):
+    # Pictures are shared by name, so only the project file is copied. The layers get ids of their own: the copy and its
+    # character must not be taken for those of the first episode.
+    data,_=open_doc(ep)
+    if not data:raise ValueError('missing')
+    for k in ('writer','seq'):data.pop(k,None)
+    data.update(revision=1,story=home)
+    text=json.dumps(data,ensure_ascii=False)
+    for l in data['layers']:
+        if len(l['id'])==36:text=text.replace(l['id'],str(uuid.uuid4()))
+    return text
+def move_story(s,item,to):
+    # Characters go along: the old story keeps those of this episode, the new one gets the one this episode uses.
+    old=item['story']
+    try:ref=(open_doc(item['id'])[0] or {}).get('charRef')
+    except ValueError as e:
+        if str(e)=='locked':raise
+        ref=None
+    home={i['id']:i['story'] for i in s['items']}
+    for c in s['chars']:
+        seen={home.get(c['ep']),*c.get('also',[])}
+        if old not in seen:continue
+        if c['ep']==item['id']:c['also']=sorted((seen|{old})-{to,None})
+        elif c['id']==ref and to not in seen:c['also']=sorted({*c.get('also',[]),to})
+    item['story']=to
+    s['items'].remove(item)
+    s['items'].append(item)
 def change_story(p):
     with gate:
         s=read_story()
@@ -404,7 +431,7 @@ def change_story(p):
         action,stories,items=p['action'],s['stories'],s['items']
         more={}
         name=str(p.get('name') or '').strip()[:120]
-        if action in ('rename','move','trash','thumb'):
+        if action in ('rename','move','trash','thumb','copy','send'):
             item=next((i for i in items if i['id']==p['id']),None)
             if not item:raise ValueError('episode')
         if action in ('title','bin','add'):
@@ -429,7 +456,24 @@ def change_story(p):
             for part in ('tiles','mask'):
                 for t in char[part].values():
                     if not re.fullmatch('[a-f0-9]{64}',t['id']):raise ValueError('tile')
+            also=next((c['also'] for c in s['chars'] if c['id']==char['id'] and c.get('also')),None)
+            if also:char['also']=also
             s['chars']=[c for c in s['chars'] if c['id']!=char['id']]+[char]
+        elif action=='copy':
+            text=copy_episode(item['id'],item['story'])
+            more['added']=uuid.uuid4().hex[:12]
+            path=episode(more['added'])
+            tmp=path.with_suffix('.tmp')
+            tmp.write_text(text,encoding='utf8')
+            tmp.replace(path)
+            items.insert(items.index(item)+1,dict(item,id=more['added'],name=name or item['name']))
+        elif action=='send':
+            to=p['story']
+            if not to:
+                to=uuid.uuid4().hex[:12]
+                stories.append(dict(id=to,name=name or STORY_NAME+str(len(stories)+1)))
+            if not any(v['id']==to and not v.get('trash') for v in stories):raise ValueError('story')
+            if to!=item['story']:move_story(s,item,to)
         elif action=='add':
             data=new_episode(s,p)
             more['added']=uuid.uuid4().hex[:12]

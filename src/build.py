@@ -18,5 +18,9 @@ if missing: raise SystemExit('controls missing: ' + ', '.join(missing))
 if any(page.count(t % VERSION) != 1 for t in ('<title>INKFRAME %s ', 'FRAME</em> %s</b>')): raise SystemExit('index.base.html does not show version ' + VERSION)
 out = page.rstrip() + ''.join(f'\n<style>\n{c.rstrip()}\n</style>' for c in css) + ''.join(f'\n<script>\n{j.rstrip()}\n</script>' for j in js) + '\n'
 (src.parent / 'v058' / 'index.html').write_bytes(out.encode('utf8'))
-(src.parent / 'v058' / 'home.html').write_bytes((src / 'home.html').read_bytes())
+# the first page exports with the drawing code of the canvas, so both give the same pictures
+home = (src / 'home.html').read_bytes().decode('utf8')
+paint = [re.findall(p, page, re.S | re.M) for p in (r'^function matrix\(l\)[^\r\n]*', r'^function world\(l,x,y\)[^\r\n]*', r'^function composite\(l,k\).*?^return waits\}')]
+if any(len(p) != 1 for p in paint) or home.count('/*RENDER*/') != 1: raise SystemExit('home.html: drawing code not found')
+(src.parent / 'v058' / 'home.html').write_bytes(home.replace('/*RENDER*/', '\n'.join(p[0] for p in paint).replace('\r\n', '\n')).encode('utf8'))
 print('built', VERSION, hashlib.sha256(out.encode('utf8')).hexdigest()[:16].upper())
