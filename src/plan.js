@@ -51,18 +51,18 @@ async function ask63(){
  let parts=pieces63(text),job=job63={part:0,parts:parts.length,start:Date.now()},made=[],list=[],error=''
  tell63='';job.timer=setInterval(clock63,1000);draw63()
  try{
-  await padFlush()
+  await padFlush();await halt64()                   // words.js uses the same AI
   for(let part of parts){if(job.stop)throw Object.assign(Error(),{reason:'stopped'})
    job.part++;clock63();let from=list.length,script=number63(part,list),last=made.slice(-2).map(p=>p.picture).join(' / ')
    let got=await (await post('/plan',{action:'ask',plot:book62()?.plot||'',cast:(book62()?.cast||[]).map(c=>({name:c.name,text:c.text})),script,before:last,last:job.part===parts.length})).json()
    // every spoken line is in one panel: a line that the AI forgot goes with the line before it
    let left=new Set(list.slice(from).map((v,i)=>from+i+1));for(let p of got.panels)p.lines=p.lines.filter(n=>left.delete(n))
    for(let n of left){let to=got.panels[0],best=0;for(let p of got.panels)for(let k of p.lines)if(k<n&&k>best){best=k;to=p}to.lines.push(n)}
-   for(let {lines,...p} of got.panels)made.push({...p,en:'',talk:lines.sort((a,b)=>a-b).map(n=>({...list[n-1]}))})}
+   for(let {lines,...p} of got.panels)made.push({...p,talk:lines.sort((a,b)=>a-b).map(n=>({...list[n-1]}))})}
  }catch(e){console.error(e);error=stoppedAI(e)||why63[e.reason]||'AI จัดช่องไม่สำเร็จ ลองใหม่อีกครั้ง'}
  clearInterval(job.timer);job63=null
  if(made.length&&(!error||!plan63?.panels.length)){plan63={panels:made};gone63=null;view63='plan';keepNow63();if(error)error+=' • ได้มาบางส่วน'}
- tell63=error;draw63();say(error||'AI จัดให้ '+made.length+' ช่อง ตรวจและแก้ก่อนวางลงหน้าได้')}
+ tell63=error;draw63();run64();say(error||'AI จัดให้ '+made.length+' ช่อง ตรวจและแก้ก่อนวางลงหน้าได้')}
 function stop63(){if(!job63)return;job63.stop=true;clock63();post('/plan',{action:'stop'}).catch(e=>console.error(e))}
 const clockBox63=padTag('span')
 function clock63(){let j=job63;if(!j)return;let s=Math.round((Date.now()-j.start)/1000);clockBox63.textContent=j.stop?'กำลังยกเลิก…':'AI กำลังอ่านบท'+(j.parts>1?' ส่วนที่ '+Math.max(1,j.part)+'/'+j.parts:'')+' • '+(s<60?s+' วินาที':Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' นาที')}
@@ -84,9 +84,9 @@ function card63(p,i,L){
  let all=plan63.panels,go=by=>{all.splice(i,1);all.splice(i+by,0,p);changed63();draw63()}
  return padTag('div',{className:'planCard'},padTag('div',{className:'padRow'},padTag('b',{textContent:'ช่อง '+(i+1)}),pick63(sizes63,p.size,'ขนาดช่อง',v=>{p.size=v;changed63()}),
    btn63('↑',()=>go(-1),{title:'เลื่อนขึ้น',disabled:!i}),btn63('↓',()=>go(1),{title:'เลื่อนลง',disabled:i===all.length-1}),btn63('×',()=>{gone63={p,i};all.splice(i,1);changed63();draw63()},{title:'ลบช่องนี้'})),
-  area63(p.picture,'ภาพในช่อง','ภาพในช่องนี้มีอะไร',v=>{p.picture=v;p.en=''}),line63(p.who.join(', '),'ตัวละครในช่อง','ตัวละครในช่อง คั่นด้วย ,',v=>p.who=v.split(',').map(s=>s.trim()).filter(Boolean)),
+  area63(p.picture,'ภาพในช่อง','ภาพในช่องนี้มีอะไร',v=>{p.picture=v}),line63(p.who.join(', '),'ตัวละครในช่อง','ตัวละครในช่อง คั่นด้วย ,',v=>p.who=v.split(',').map(s=>s.trim()).filter(Boolean)),
   ...p.talk.map(t=>talk63(p,t,L)),
-  padTag('div',{className:'planMore'},btn63('＋ คำพูด',()=>{p.talk.push({who:'',kind:'speech',say:''});changed63();draw63()}),btn63('＋ ช่องถัดไป',()=>{all.splice(i+1,0,{size:'wide',picture:'',en:'',who:[],talk:[]});changed63();draw63()})))}
+  padTag('div',{className:'planMore'},btn63('＋ คำพูด',()=>{p.talk.push({who:'',kind:'speech',say:''});changed63();draw63()}),btn63('＋ ช่องถัดไป',()=>{all.splice(i+1,0,{size:'wide',picture:'',who:[],talk:[]});changed63();draw63()})))}
 const tallyBox63=padTag('div')
 function tally63(){                               // what the script says and no balloon has yet
  let list=plan63?missing63():[];tallyBox63.replaceChildren(...(list.length?[padTag('div',{className:'planMiss'},padTag('b',{textContent:'⚠ บทพูดที่ยังไม่อยู่ในช่องไหน '+list.length+' ประโยค'}),...list.slice(0,30).map(v=>padTag('p',{},(v.who?v.who+': ':'')+v.say+' ',btn63('ใส่ในช่อง',()=>{
@@ -104,9 +104,9 @@ function draw63(){
   tally63();kids.push(btn63('วางลงหน้า',lay63,{className:'planPlace',disabled:!has,title:'สร้างกรอบช่องและกล่องคำพูดต่อจากงานเดิม'}),tallyBox63)
   if(gone63)kids.push(padTag('p',{className:'planBack'},'ลบช่องแล้ว ',btn63('เอากลับมา',()=>{plan63.panels.splice(gone63.i,0,gone63.p);gone63=null;changed63();draw63()})))
   kids.push(...plan63.panels.map((p,i)=>card63(p,i,L)))
-  if(!has)kids.push(btn63('＋ เพิ่มช่อง',()=>{plan63.panels.push({size:'wide',picture:'',en:'',who:[],talk:[]});changed63();draw63()}))}
+  if(!has)kids.push(btn63('＋ เพิ่มช่อง',()=>{plan63.panels.push({size:'wide',picture:'',who:[],talk:[]});changed63();draw63()}))}
  else kids.push(field63)
- box63.replaceChildren(...kids);padRoom.scrollTop=top}
+ kids.splice(1,0,busy64);box63.replaceChildren(...kids);padRoom.scrollTop=top}
 
 /* ---------- onto the page ---------- */
 function balloon63(t,wide){                       // an ordinary balloon, as large as its words need, not wider than "wide"
@@ -135,7 +135,7 @@ function lay63(){
   let group='บท '+round+'.'+(gi+1),l=layer('ช่อง '+(sets+gi+1)+' • จากบท'),notes={},id=0,at=y,high=list.reduce((s,r)=>s+r.high+gap,-gap)
   let tree=(i,all)=>{let r=list[i],own=r.cells.length>1?cut62('v',.5,.5,leaf62(),leaf62()):leaf62();if(i===list.length-1)return own;let f=(r.high+gap)/all;return cut62('h',f,f,own,tree(i+1,all-r.high-gap))}
   l.group=group;l.panels={x:left,y,w,h:high,line,gap,off:[],tree:number62(tree(0,high+gap)),notes};made.push(l)
-  for(let r of list){r.cells.forEach(({p,talk},k)=>{notes[++id]={picture:p.picture,en:p.en,who:p.who};let x=left+k*(r.cw+gap),flip=r.cells.length>1?k:turn++
+  for(let r of list){r.cells.forEach(({p,talk},k)=>{notes[++id]={picture:p.picture,who:p.who};let x=left+k*(r.cw+gap),flip=r.cells.length>1?k:turn++
     talk.forEach((v,j)=>{let room=Math.max(0,r.cw/2-v.W/2-line*2-r.cw*.03),side=(j+flip)%2?1:-1,t=v.words;if(v.tail)t.box.tail=[tenth(-side*Math.min(v.W*.25,room||v.W*.1)),tenth(v.H/2+t.size*1.1)]
      let m=layer(title61(t));m.group=group;m.text=t;m.x=Math.round(x+r.cw/2+side*room);m.y=Math.round(at+v.y);made.push(m)})})
    at+=r.high+gap}
@@ -144,4 +144,5 @@ function lay63(){
  let pics=made.map(m=>m.text?textPic(m.text):1);if(pics.some(v=>!v))return say('มีคำพูดที่ยาวเกินไป แบ่งเป็นหลายกล่องก่อน')
  edit(()=>{mode='';made.forEach((m,i)=>m.text?textTiles(m,pics[i]):panelTiles(m));n=d.layers.length;d.layers.push(...made);d.h=Math.max(d.h,end)})
  plan63.placed=true;keepNow63();choose('Frame');pick62=1;joining62=false;oy=40-first*z;refresh()
- say('วาง '+list.length+' ช่องแล้ว • ย้อนครั้งเดียวเอาออกทั้งชุด • คลิกช่องเพื่อดูว่าในช่องต้องวาดอะไร')}
+ let words=wantAll64(made.filter(m=>m.panels))
+ say('วาง '+list.length+' ช่องแล้ว • '+(words?'AI กำลังเตรียมคำบรรยายให้ปุ่ม "วาดด้วย AI" • ':'')+'ย้อนครั้งเดียวเอาออกทั้งชุด • คลิกช่องเพื่อดูว่าในช่องต้องวาดอะไร')}

@@ -151,8 +151,8 @@ function ai62(){                                    // the sketch in the panel, 
  let key=set.panels.key,id=pick62,mine=v=>v.inside&&v.inside.set===key&&v.inside.id===id&&!v.text
  let j=d.layers.findLastIndex(v=>mine(v)&&!v.inside.free&&v.visible&&v.alpha&&!v.locked&&!v.sourceId)
  if(j<0){let top=d.layers.findLastIndex(mine),l=layer('ภาพในช่อง '+id);l.inside={set:key,id};j=top<0?d.layers.indexOf(set):top+1;edit(()=>{d.layers.splice(j,0,l);n=j})}
- n=j;mode='';let empty=!bounds(L());choose(lastPen);panelAI()
- showAI(empty?'พิมพ์บรรยายภาพแล้วกดเจนได้เลย หรือร่างลงในช่องก่อน':'ใช้ร่าง '+L().name+' • ภาพจะพอดีช่อง')}
+ n=j;mode='';let empty=!bounds(L());choose(lastPen);panelAI();bind64(set,id)   // words.js
+ showAI(empty?waits64()?'AI กำลังเขียนคำบรรยายจากบท • ระหว่างนี้ร่างลงในช่องได้':$('promptAI').value.trim()?'มีคำบรรยายแล้ว ตรวจแล้วกดเจนได้เลย หรือร่างลงในช่องก่อน':'พิมพ์บรรยายภาพแล้วกดเจนได้เลย หรือร่างลงในช่องก่อน':'ใช้ร่าง '+L().name+' • ภาพจะพอดีช่อง')}
 function drop62(){change62(P=>{
  if(P.off.includes(pick62)){P.off=P.off.filter(v=>v!==pick62);return}
  if(cells62(P).filter(c=>!c.off).length<2){say('เหลือช่องเดียวแล้ว ถ้าไม่ใช้ชุดนี้ให้ลบเลเยอร์');return false}

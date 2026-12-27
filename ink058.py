@@ -169,12 +169,12 @@ def generate(p):
 # ask_ai is the only place that knows which AI reads the text: another one can be used by changing that function alone.
 TEXT_AI='gemma4_12b_int8_convrot.safetensors'
 asking={}
-def ask_ai(system,text,seed,job):
+def ask_ai(system,text,seed,job,most=2048):
     if TEXT_AI not in models('text_encoders'):raise RuntimeError('nomodel')
     n=lambda cls,**x:{'class_type':cls,'inputs':x}
     sampling={'sampling_mode':'on','sampling_mode.temperature':.6,'sampling_mode.top_k':64,'sampling_mode.top_p':.95,'sampling_mode.min_p':.05,'sampling_mode.repetition_penalty':1.0,'sampling_mode.presence_penalty':0.0,'sampling_mode.seed':seed}
     g={'1':n('CLIPLoader',clip_name=TEXT_AI,type='stable_diffusion'),
-    '2':n('TextGenerateV2',clip=['1',0],prompt=text,system_prompt=system,max_length=2048,thinking=False,use_default_template=True,mtp='auto',**sampling),
+    '2':n('TextGenerateV2',clip=['1',0],prompt=text,system_prompt=system,max_length=most,thinking=False,use_default_template=True,mtp='auto',**sampling),
     '3':n('PreviewAny',source=['2',0])}
     try:key=job['key']=api('prompt',{'prompt':g})['prompt_id']
     except urllib.error.HTTPError as e:raise RuntimeError('ai failed') from e
@@ -222,29 +222,65 @@ def read_panels(text): # every line in the asked form; whatever is around them i
         who=[w.strip()[:120] for w in v[1].split(',') if w.strip(' -')][:12]
         out.append(dict(size=size,who=who,lines=[int(n) for n in re.findall(r'\d{1,5}',v[2])][:40],picture=v[3][:2000]))
     return out
+# One panel, described for the drawing AI in the English words that it knows.
+WORDS_AI="""You write the prompt for an anime / manga image model (Illustrious, danbooru style tags) for one comic panel. The panel is described in Thai.
+
+Answer with one line and nothing else, in this form:
+subject | tags
+
+Examples:
+human | 1girl, 1boy, girl handing paper bag to boy, boy confused, tilted head, school uniform, night market, medium shot
+background | wide shot, night market, crowded street, food stalls, hanging lanterns
+
+- subject: "human" when a person is visible, "animal" for an animal, "object" for a thing without people, "background" for a place without people.
+- tags: 6 to 16 short English tags or phrases, separated by commas. First the number of people (1girl, 1boy, 2boys), then pose, action, expression, looks and clothes, place, and the camera (close-up, upper body, wide shot, from above).
+- Never use names: say how the character looks, from the character notes. If the notes do not say it, do not invent it.
+- Only what is in this panel. The panels before it only help to know the place.
+- No Thai, no dialogue, no colors except black hair or white hair, no words about style, quality, panels or speech bubbles."""
+def read_words(text):
+    for line in text.splitlines():
+        subject,bar,tags=line.strip().strip('|').partition('|')
+        subject=re.sub('[^a-z]','',subject.lower())
+        if not bar and line.count(',')>2: # only the tags: it forgets the first word now and then
+            subject,tags='human' if re.search(r'\b\d+\+?(girl|boy)s?\b',line) else 'free',line
+        tags=[' '.join(t.split()).strip(' ."') for t in re.split('[,|]',tags)]
+        tags=[t for t in dict.fromkeys(tags) if t and t.isascii()]
+        if subject in ('human','animal','object','background','free') and tags:return dict(subject=subject,words=', '.join(tags[:24])[:700])
 def plan(p):
     global asking
     if p['action']=='stop':
         asking['stop']=True
         return b'{}'
-    if p['action']!='ask':raise ValueError('action')
+    if p['action'] not in ('ask','words'):raise ValueError('action')
     job=asking=dict(stop=False)
+    if p['action']=='words':
+        text=''
+        who=[c['name'].strip()+(': '+' '.join(c['text'].split())[:400] if c['text'].strip() else '') for c in p['who'] if c['name'].strip()][:8]
+        if who:text+='Characters in this panel:\n'+'\n'.join(who)+'\n\n'
+        if p['before'].strip():text+='The panels before it:\n'+p['before'].strip()[:600]+'\n\n'
+        text+='The panel:\n'+p['picture'].strip()[:2000]
+        return answer(p,job,lambda seed:read_words(ask_ai(WORDS_AI,text,seed,job,220)))
     text=''
     if p['plot'].strip():text+='Synopsis, only for understanding:\n'+p['plot'].strip()[:2000]+'\n\n'
     cast=[c['name'].strip()+': '+' '.join(c['text'].split())[:300] for c in p['cast'] if c['name'].strip()][:30]
     if cast:text+='Characters:\n'+'\n'.join(cast)+'\n\n'
     if p['before'].strip():text+='The panels just before this part (already done, do not repeat them):\n'+p['before'].strip()[:800]+'\n\n'
     text+='Script to split into panels:\n<<<\n'+p['script'].strip()[:6000]+'\n>>>'
+    def panels(seed):
+        out=read_panels(ask_ai(PLAN_AI,text,seed,job))
+        return out and dict(panels=out)
+    return answer(p,job,panels)
+def answer(p,job,ask): # one retry when the AI does not keep to the form
     while not lock.acquire(timeout=1): # one AI job at a time
         if job['stop']:raise RuntimeError('stopped')
     done=False
     try:
         for _ in range(2):
-            panels=read_panels(ask_ai(PLAN_AI,text,random.randrange(2**32),job))
-            if panels:break
+            out=ask(random.randrange(2**32))
+            if out:break
         else:raise RuntimeError('answer')
         done=not p['last']
-        return json.dumps(dict(panels=panels),ensure_ascii=False).encode('utf8')
+        return json.dumps(out,ensure_ascii=False).encode('utf8')
     finally:
         if not done:tell_ai('free',dict(unload_models=True,free_memory=True)) # the drawing AI needs the memory
         lock.release()
