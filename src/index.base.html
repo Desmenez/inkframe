@@ -755,7 +755,7 @@ for(let id of prefs){
  el.oninput()
 }
 function tip54(t){
- $('tip54').textContent=({Fill:'คลิกในพื้นที่ปิดของชั้นนี้',Lasso:'วงแล้วปล่อยเพื่อแยกเป็นชั้นใหม่',Line:'ลากเส้น • Shift ล็อกทีละ 15°',Burst:'ลากจากจุดศูนย์กลางออกไป',Bubble:'วาดรูปกล่องด้วยมือ วาดหางติดไปได้ • ลากจุดกลมเพื่อปรับหาง • คลิกกล่องเดิมเพื่อแก้',Frame:'ลากกรอบ • Shift ล็อกสี่เหลี่ยมจัตุรัส',Ellipse:'ลากวงรี • Shift ล็อกวงกลม','Speed Lines':'ลากตามทิศการเคลื่อนไหว',Move:'ลากย้ายเลเยอร์ที่เลือก • ดับเบิลคลิกข้อความเพื่อแก้คำ',Text:'คลิกที่ว่างเพื่อพิมพ์ใหม่ • คลิกข้อความเดิมเพื่อแก้',Eraser:'ลบให้โปร่งใสเฉพาะชั้นนี้'})[t]||'ปรับขนาดด้วย [ และ ]'
+ $('tip54').textContent=({Fill:'คลิกในพื้นที่ปิดของชั้นนี้',Lasso:'วงแล้วปล่อยเพื่อแยกเป็นชั้นใหม่',Line:'ลากเส้น • Shift ล็อกทีละ 15°',Burst:'ลากจากจุดศูนย์กลางออกไป',Bubble:'วาดรูปกล่องด้วยมือ วาดหางติดไปได้ • ลากจุดกลมเพื่อปรับหาง • คลิกกล่องเดิมเพื่อแก้',Frame:'กดแม่แบบ หรือลากกรอบเอง • Shift ล็อกสี่เหลี่ยมจัตุรัส',Ellipse:'ลากวงรี • Shift ล็อกวงกลม','Speed Lines':'ลากตามทิศการเคลื่อนไหว',Move:'ลากย้ายเลเยอร์ที่เลือก • ดับเบิลคลิกข้อความเพื่อแก้คำ',Text:'คลิกที่ว่างเพื่อพิมพ์ใหม่ • คลิกข้อความเดิมเพื่อแก้',Eraser:'ลบให้โปร่งใสเฉพาะชั้นนี้'})[t]||'ปรับขนาดด้วย [ และ ]'
  if(['Fill','Lasso'].includes(t))$('selectOpts').open=true
  if(['Hatching','Screentone'].includes(t))$('toneOpts').open=true
  if(['Burst','Speed Lines'].includes(t))$('fxOpts').open=true
@@ -904,8 +904,9 @@ document.activeElement?.blur()
 if(e.altKey||turn||space&&e.shiftKey){gesture55={id:e.pointerId,x:e.clientX,sz:size,angle:angle55,resize:e.altKey};C.setPointerCapture(e.pointerId);return}
 let p=point(e),pan=space||e.button===1||tool==='Hand'
 // Drawing never spoils words: with a text layer selected, the pen goes to the nearest picture layer below it (or above it).
-if(!pan&&!mode&&!settingVP&&L().text&&!['Text','Move','Bubble'].includes(tool)){
-let j=n;while(j>=0&&d.layers[j].text)j--;if(j<0)j=d.layers.findIndex(v=>!v.text)
+if(!pan&&!settingVP&&tool==='Frame'&&L().panels)return startPanel(e,p)
+if(!pan&&!mode&&!settingVP&&(L().text||L().panels)&&!['Text','Move','Bubble'].includes(tool)){
+let j=picture62()
 if(j<0)return say('เพิ่มเลเยอร์ใหม่ก่อน แล้วค่อยวาด');n=j;refresh();say('วาดลงเลเยอร์ '+L().name)}
 let l=L()
 if(!pan&&settingVP){let j=settingVP-1;settingVP=0;edit(()=>{d.guidePoints??=defaultVP();d.guidePoints[j]=p});return}
@@ -914,8 +915,8 @@ if(!pan&&tool==='Bubble')return startBox(e,p)
 if(!pan&&(l.locked||!l.visible))return say('เลือกชั้นที่แสดงอยู่และปลดล็อกก่อน')
 if(!pan&&tool!=='Move'){let missing=[...Object.values(l.tiles),...Object.values(l.mask)].filter(t=>!images.has(t.id));if(missing.length){say('กำลังโหลดชั้นนี้');Promise.all(missing.map(t=>fetchTile(t.id))).then(()=>say('พร้อมวาด'));return}}
 if(!pan&&tool==='Fill')return region54([local(l,p)],true)
-if(!pan&&!['Lasso','Move'].includes(tool))mark()
-g={id:e.pointerId,pan,x:e.offsetX,y:e.offsetY,prev:local(l,p),path:[local(l,p)],written:new Set(),group:e.shiftKey&&l.group,filtered:p,force:pressure(e),at:!pan&&shapes.includes(tool)&&local(l,p)}
+let later=redo;if(!pan&&!['Lasso','Move'].includes(tool))mark()
+g={id:e.pointerId,redo:later,sx:e.offsetX,sy:e.offsetY,pan,x:e.offsetX,y:e.offsetY,prev:local(l,p),path:[local(l,p)],written:new Set(),group:e.shiftKey&&l.group,filtered:p,force:pressure(e),at:!pan&&shapes.includes(tool)&&local(l,p)}
 C.setPointerCapture(e.pointerId)
 if(!pan&&!mode&&inkTools.includes(tool)){Object.assign(g,{ink:[],tiles:new Map(),processed:0});penPoint(e);return}
 if(!pan&&!shapes.includes(tool)&&!['Lasso','Move'].includes(tool))draw(p,g.force)}
@@ -923,7 +924,7 @@ C.onpointermove=e=>{
 if(gesture55){let v=gesture55,dx=e.clientX-v.x;if(v.resize)width(v.sz+Math.round(dx/3));else changeView(Math.round(v.angle+dx*.45)%360);return}
 if(g?.ink&&g.id===e.pointerId){let pts=e.getCoalescedEvents?.();for(let ev of pts?.length?pts:[e])penPoint(ev);return}
 if(!g){hover54=point(e);schedule();return}
-if(g.id!==e.pointerId)return;if(g.box)return moveBox(e);let dx=e.offsetX-g.x,dy=e.offsetY-g.y
+if(g.id!==e.pointerId)return;if(g.box)return moveBox(e);if(g.panel)return movePanel(e);let dx=e.offsetX-g.x,dy=e.offsetY-g.y
 if(g.pan){ox+=dx;oy+=dy}
 else if(tool==='Move'){if(!dx&&!dy)return;if(!g.moved){mark();g.moved=true} // a click alone is no change: it keeps Redo
 for(let l of d.layers)if(!l.locked&&(l===L()||g.group&&g.group===l.group)){l.x+=dx/z;l.y+=dy/z}}
@@ -935,13 +936,15 @@ g.x=e.offsetX;g.y=e.offsetY;schedule()}
 C.onpointerleave=()=>{hover54=null;schedule()}
 C.onpointerup=e=>{if(gesture55){gesture55=null;return}if(g?.ink&&g.id===e.pointerId){penPoint(e,true);penRender();return}if(!g||g.pan||g.id!==e.pointerId)return
 if(g.box)return endBox(e)
+if(g.panel)return endPanel(e)
+if(tapFrame(e))return
 if(tool==='Lasso'){let path=g.path;g=null;paint();if(path.length>=3)region54(path,false);return}
 if(shapes.includes(tool))endStroke(shapeEnd(e))
 else if(!['Move','Ink Splash'].includes(tool))draw(point(e),g.force)}
 C.onlostpointercapture=()=>{gesture55=null;endStroke()}
 // g is cleared whatever happens: with a stroke that never ends, nothing can be drawn or saved any more. at = where a shape ends, in the layer's own coordinates.
 function endStroke(at){if(!g)return
-let pan=g.pan||g.box||tool==='Lasso'||tool==='Move'&&!g.moved,bad=null
+let pan=g.pan||g.box||g.panel||tool==='Lasso'||tool==='Move'&&!g.moved,bad=null
 try{if(at)draw(world(L(),at.x,at.y),1);penRender();if(g.ink&&tool==='Eraser')for(let k of g.tiles.keys())trim(L(),k)}catch(e){bad=e}
 g=null;if(!pan)finish();else paint()
 if(bad){reportError(bad);alert59('เส้นล่าสุดอาจไม่ครบ','เกิดข้อผิดพลาดตอนจบเส้น งานส่วนอื่นยังอยู่ วาดและบันทึกต่อได้ ถ้าเส้นไม่ครบ กด ↶ แล้ววาดใหม่')}}
@@ -1028,7 +1031,7 @@ if($('keys55').open){
 if(k==='escape'){assign=null;return}
 if(assign&&/^[A-Z]$/.test(code)){e.preventDefault();if(['R','X','F'].includes(code)){say('R X F สงวนสำหรับมุมมองและสี');return}
 let other=Object.keys(tools).find(t=>tools[t]===code);if(other)tools[other]=tools[assign];tools[assign]=code;assign=null;localStorage.setItem('keys55',JSON.stringify(tools));activateKeys();options55()}return}
-if(g&&(tool==='Lasso'||g.box)&&(k==='escape'||(e.ctrlKey&&k==='d'))){e.preventDefault();g=null;paint();return}
+if(g&&(tool==='Lasso'||g.box||g.panel)&&(k==='escape'||(e.ctrlKey&&k==='d'))){e.preventDefault();g=null;paint();return}
 if(!d||busyAI||g||exporting||gesture55)return
 if(e.ctrlKey||e.metaKey){
 if(['s','j','t','g','z','y','e','enter'].includes(k)||k==='n'&&e.shiftKey)e.preventDefault();else return
