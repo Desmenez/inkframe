@@ -13,7 +13,7 @@ const memo61=(key,v)=>{if(v===undefined){try{return JSON.parse(localStorage.getI
 function fullText(t){let hex=c=>({black:'#000000',white:'#ffffff'})[c]||c,out={...text0,...t}
  if(t.bold!==undefined&&t.weight===undefined)out.weight=t.bold?700:400     // words made with the first version
  delete out.bold;out.color=hex(out.color);if(t.edge&&!t.edgeColor)out.edgeColor=out.color==='#ffffff'?'#000000':'#ffffff'
- out.box=t.box?{...box0,...structuredClone(t.box)}:null;if(t.at)out.at=[...t.at];if(t.more)out.more=t.more.map(fullText);return out}
+ out.box=t.box?{...box0,...structuredClone(t.box)}:null;if(t.at)out.at=[...t.at];if(t.more)out.more=t.more.map(fullText);if(t.spans?.length)out.spans=t.spans.map(v=>({...v}));else delete out.spans;return out}
 const tenth=v=>Math.round(v*10)/10
 function scaleText(t,k){if(k===1)return t
  for(let v of ['size','edge','edge2','glow','shade','shadeBlur','dx','dy','tone'])t[v]=tenth(t[v]*k)
@@ -135,31 +135,78 @@ function pieces(s){let out=[],open=''          // words that may go to the next 
  for(let {segment:v} of cutter.segment(s)){if(/^[(\[“‘"'「『]+$/.test(v)&&!/\S$/.test(out.at(-1)||'')){open+=v;continue}
   if(out.length&&!open&&/^[\sๆฯ!?.,…:;)\]”’"'」』~\-–—]+$/.test(v))out[out.length-1]+=v;else{out.push(open+v);open=''}}
  if(open)out.push(open);return out.length?out:['']}
+/* Some words of a text can look different: text.spans = [{a,b,...}], places in "content" (b is not in it), in order, never over each other,
+   with only what is different: font, weight, italic, under, strike, color, and scale (% of the size of the text, so fitting in a balloon still works).
+   A text without spans goes the old way everywhere below. */
+const spanKeys=['font','weight','italic','under','strike','color'],lookAt=(t,v)=>v?{...t,...v}:t,scaleAt=v=>(v?.scale||100)/100
+function runsOf(t,s,from){let out=[],i=from,end=from+s.length
+ for(let v of t.spans){if(v.b<=i||v.a>=end)continue;if(v.a>i)out.push([s.slice(i-from,v.a-from),null]);let a=Math.max(i,v.a),b=Math.min(v.b,end);out.push([s.slice(a-from,b-from),v]);i=b}
+ if(i<end||!out.length)out.push([s.slice(i-from),null]);return out}
+function snap61(s,a,b){let A=a,B=b;for(let v of letters61.segment(s)){let e=v.index+v.segment.length;if(v.index<=a&&a<e)A=v.index;if(v.index<b&&b<=e)B=e}return [A,B]}
+function setSpans(t,list){let out=[],n=t.content.length,last=0
+ for(let {a,b,...v} of list){if(a>=n)continue;[a,b]=snap61(t.content,a,Math.min(b,n));a=Math.max(a,last);if(a>=b||!Object.keys(v).length)continue;last=b;let p=out.at(-1);if(p&&p.b===a&&JSON.stringify({...p,a:0,b:0})===JSON.stringify({a:0,b:0,...v}))p.b=b;else out.push({a,b,...v})}
+ if(out.length)t.spans=out;else delete t.spans}
+function paintSpan(t,a,b,change){                // change(look) gives the new look of what is there between a and b
+ let old=t.spans||[],cuts=[...new Set([a,b,...old.flatMap(v=>[v.a,v.b])])].sort((x,y)=>x-y),out=[]
+ for(let i=0;i<cuts.length-1;i++){let [x,y]=[cuts[i],cuts[i+1]],{a:_,b:__,...v}=old.find(v=>v.a<=x&&v.b>=y)||{};if(x>=a&&y<=b)v=change(v)
+  let look={};for(let k of ['scale',...spanKeys])if(v[k]!==undefined&&v[k]!==(k==='scale'?100:t[k]))look[k]=v[k];out.push({a:x,b:y,...look})}
+ setSpans(t,out)}
+function retype(t,now,caret){                    // the words were changed by hand: the looks stay on their words
+ let was=t.content,tail=now.slice(caret),same=was.endsWith(tail)?tail.length:0;t.content=now;if(!t.spans)return
+ if(!same&&tail)while(same<Math.min(was.length,now.length)&&was.at(-1-same)===now.at(-1-same))same++
+ let pre=0,most=Math.min(was.length,now.length)-same;while(pre<most&&was[pre]===now[pre])pre++
+ let end=was.length-same,add=now.length-same-pre,by=now.length-was.length,typed=now.slice(pre,pre+add),glue=pre===end&&/^\S/.test(typed)&&/\S/.test(now[pre-1]||'')
+ setSpans(t,t.spans.map(v=>({...v,a:v.a<pre||v.a===pre&&end>pre?v.a:v.a>=end?v.a+by:pre+add,b:v.b<pre?v.b:v.b===pre?pre+(glue?add:0):v.b>=end?v.b+by:pre})))}
 function layout61(t){
  let m=ctx(canvas(1,1));m.font=fontOf(t,100);m.letterSpacing=t.track/10+'px'
  let f=m.measureText('ก'),up=f.fontBoundingBoxAscent/100,nat=up+f.fontBoundingBoxDescent/100,step=nat*t.leading/100,sx=t.wide/100,sy=t.tall/100,cache=new Map(),wide=s=>{s=s.trimEnd();if(!cache.has(s))cache.set(s,m.measureText(s).width/100);return cache.get(s)}
  let paras=t.content.split('\n'),b=t.box,size=t.size
- if(t.vertical){let rows=paras.map(s=>[...letters61.segment(s)].map(v=>v.segment)),cell=nat*.9*(1+t.track/1000),col=1.25*t.leading/100,W=rows.length*col,H=Math.max(...rows.map(r=>r.length))*cell
+ if(t.vertical){if(t.spans)return upright61(t,m,paras,nat,up)
+  let rows=paras.map(s=>[...letters61.segment(s)].map(v=>v.segment)),cell=nat*.9*(1+t.track/1000),col=1.25*t.leading/100,W=rows.length*col,H=Math.max(...rows.map(r=>r.length))*cell
   if(b&&t.fit!=='free'){let R=reach(b.pts),q=(edge61[b.kind]?.94:.72)*(1-t.pad/100),best=Math.min(R.w*q/(W*sx||1),R.h*q/(H*sy||1));size=t.fit==='full'?best:Math.min(size,best)}
   size=Math.max(3,size);return {rows,size,cell:cell*size,col:col*size,up:up*size,W:W*size,H:H*size}}
- let lines=paras
- if(b){let R=reach(b.pts),q=(1-t.pad/100)*(b.kind==='spike'?.88:1),hw=R.w/2*q,hh=R.h/2*q,flat=edge61[b.kind],parts=paras.map(s=>t.wrap?pieces(s):[s])
+ let place=0,starts=paras.map(s=>{let a=place;place+=s.length+1;return a}),known=new Map()
+ let rich=(s,from)=>{s=s.trimEnd();let key=from+':'+s.length;if(known.has(key))return known.get(key)   // one line with more than one look, for size 1
+  let w=0,top=0,low=0,runs=runsOf(t,s,from).map(([s,v])=>{let look=lookAt(t,v),k=scaleAt(v);m.font=fontOf(look,100);let f=m.measureText('ก'),r={s,look,own:v?.color,k,x:w,w:m.measureText(s).width/100*k};w+=r.w;top=Math.max(top,f.fontBoundingBoxAscent/100*k);low=Math.max(low,f.fontBoundingBoxDescent/100*k);return r})
+  let line={runs,w,up:top,nat:top+low,step:(top+low)*t.leading/100};known.set(key,line);return line}
+ let far=(s,from)=>t.spans?rich(s,from).w:wide(s)
+ let lines=paras,froms=starts
+ if(b){let R=reach(b.pts),q=(1-t.pad/100)*(b.kind==='spike'?.88:1),hw=R.w/2*q,hh=R.h/2*q,flat=edge61[b.kind],parts=paras.map((s,i)=>{let at=starts[i];return (t.wrap?pieces(s):[s]).map(s=>{let v={s,at};at+=s.length;return v})})
   let pour=size=>{let last=null
    for(let rows=paras.length;rows<=80;rows++){
     let high=rows*step*size*sy;if(high>hh*2*(flat?1:.98)&&last)break
-    let limit=i=>{if(flat)return hw*2;let y=Math.max(Math.abs(i-rows/2),Math.abs(i+1-rows/2))*step*size*sy*.86;return y<hh?2*hw*Math.sqrt(1-(y/hh)**2):0}
-    let out=[],ok=high<=hh*2,fits=(s,i)=>wide(s)*size*sx<=limit(i)
-    for(let list of parts){let line='';for(let p of list){if(!line)line=p;else if(fits(line+p,out.length))line+=p;else{if(!fits(line,out.length))ok=false;out.push(line);line=p.trimStart()}}
-     if(!fits(line,out.length))ok=false;out.push(line)}
-    if(out.length>rows)ok=false
-    if(ok)return {out,ok};if(!last||out.length<=rows&&!last.near)last={out,ok,near:out.length<=rows}}
+    let tall=null,out,from,ok
+    for(let turn=0;turn<5;turn++){               // lines with larger words are higher: pour again until the heights are right
+     let limit=i=>{if(flat)return hw*2;let y=tall?Math.max(Math.abs(tall.at[Math.min(i,rows)]-tall.all/2),Math.abs(tall.at[Math.min(i+1,rows)]-tall.all/2))*size*sy*.86:Math.max(Math.abs(i-rows/2),Math.abs(i+1-rows/2))*step*size*sy*.86;return y<hh?2*hw*Math.sqrt(1-(y/hh)**2):0}
+     let fits=(s,at,i)=>far(s,at)*size*sx<=limit(i);out=[];from=[];ok=(tall?tall.all*size*sy:high)<=hh*2
+     for(let list of parts){let line='',at=list[0].at,done=()=>{if(!fits(line,at,out.length))ok=false;out.push(line);from.push(at)}
+      for(let p of list){if(!line){line=p.s;at=p.at}else if(fits(line+p.s,at,out.length))line+=p.s;else{done();line=p.s.trimStart();at=p.at+p.s.length-line.length}}
+      done()}
+     if(out.length>rows)ok=false
+     if(!t.spans||out.length>rows)break
+     let had=tall?tall.each:Array(rows).fill(step),each=had.map((v,i)=>i<out.length?Math.max(v,rich(out[i],from[i]).step):v);if(each.every((v,i)=>v<=had[i]+1e-9))break
+     let at=[0];for(let v of each)at.push(at.at(-1)+v);tall={each,at,all:at.at(-1)};if(turn===4)ok=false}
+    if(ok)return {out,from,ok};if(!last||out.length<=rows&&!last.near)last={out,from,ok,near:out.length<=rows}}
    return last}
   let got=pour(size)
   if(t.fit==='full'||t.fit==='shrink'&&!got.ok){let low=3,top=t.fit==='full'?hh*2:size;for(let i=0;i<12;i++){let mid=(low+top)/2;if(pour(mid).ok)low=mid;else top=mid}size=low;got=pour(size)}
-  lines=got.out}
+  lines=got.out;froms=got.from}
+ if(t.spans){let rows=lines.map((s,i)=>rich(s,froms[i])),y=0,tops=rows.map(r=>{let v=y;y+=r.step;return v*size});return {rich:rows,tops,size,big:size*Math.max(1,...t.spans.map(scaleAt)),W:Math.max(...rows.map(r=>r.w))*size,H:y*size}}
  lines=lines.map(s=>s.trimEnd());let widths=lines.map(s=>wide(s)*size)
  return {lines,widths,size,step:step*size,nat:nat*size,up:up*size,W:Math.max(...widths),H:lines.length*step*size}}
-function glyphs(x,t,a,kind){
+function upright61(t,m,paras,nat,up){            // from top to bottom, with more than one look
+ let from=0,b=t.box,size=t.size,gap=.9*(1+t.track/1000),rows=paras.map(s=>{let y=0,k=0,row=[...letters61.segment(s)].map(c=>{let i=from+c.index,v=t.spans.find(v=>v.a<=i&&i<v.b),look=lookAt(t,v),q=scaleAt(v),n=nat,u=up;if(v){m.font=fontOf(look,100);let f=m.measureText('ก');u=f.fontBoundingBoxAscent/100;n=u+f.fontBoundingBoxDescent/100}
+   let r={s:c.segment,look,own:v?.color,k:q,y,up:u*q};y+=n*gap*q;k=Math.max(k,q);return r});from+=s.length+1;return {row,high:y,col:1.25*t.leading/100*(k||1)}}),W=rows.reduce((s,r)=>s+r.col,0),H=Math.max(...rows.map(r=>r.high))
+ if(b&&t.fit!=='free'){let R=reach(b.pts),q=(edge61[b.kind]?.94:.72)*(1-t.pad/100),best=Math.min(R.w*q/(W*t.wide/100||1),R.h*q/(H*t.tall/100||1));size=t.fit==='full'?best:Math.min(size,best)}
+ size=Math.max(3,size);return {upright:rows,size,big:size*Math.max(1,...t.spans.map(scaleAt)),W:W*size,H:H*size}}
+function mixed(x,t,a,kind,own){                  // glyphs() for a text with spans; own: words with their own color get it now
+ let S=a.size,base=x.fillStyle,use=r=>{x.font=fontOf(r.look,S*r.k);x.letterSpacing=(a.upright?0:t.track/1000*S*r.k)+'px';x.fillStyle=own&&r.own||base}
+ if(a.upright){x.textAlign='center';let right=a.W/2;for(let {row,high,col} of a.upright){let cx=right-col*S/2,y=t.align==='left'?-a.H/2:t.align==='right'?a.H/2-high*S:-high*S/2;right-=col*S;for(let r of row){use(r);x[kind+'Text'](r.s,cx,y+r.y*S+r.up*S*.95)}}}
+ else{x.textAlign='left';a.rich.forEach((line,i)=>{let y=-a.H/2+a.tops[i]+((line.step-line.nat)/2+line.up)*S,w=line.w*S,left=t.align==='left'?-a.W/2:t.align==='right'?a.W/2-w:-w/2
+  for(let r of line.runs){use(r);let u=left+r.x*S,v=r.w*S,h=S*r.k;x[kind+'Text'](r.s,u,y);if(v){if(r.look.under)x[kind+'Rect'](u,y+h*.13,v,h*.06);if(r.look.strike)x[kind+'Rect'](u,y-h*.3,v,h*.06)}}})}
+ x.fillStyle=base}
+function glyphs(x,t,a,kind,own){
+ if(t.spans)return mixed(x,t,a,kind,own)
  if(a.rows){x.textAlign='center';a.rows.forEach((row,i)=>{let cx=a.W/2-(i+.5)*a.col,high=row.length*a.cell,y=t.align==='left'?-a.H/2:t.align==='right'?a.H/2-high:-high/2;row.forEach((c,j)=>x[kind+'Text'](c,cx,y+j*a.cell+a.up*.95))});return}
  x.textAlign=t.align;let at=t.align==='left'?-a.W/2:t.align==='right'?a.W/2:0
  a.lines.forEach((s,i)=>{let y=-a.H/2+i*a.step+(a.step-a.nat)/2+a.up,w=a.widths[i],left=t.align==='left'?at:t.align==='right'?at-w:-w/2
@@ -179,7 +226,7 @@ function bent(c,kind,v){                         // the picture of the words, on
  return out}
 function wordPic(t){                             // {c: canvas, q: its pixels for one pixel of the page}, middle = middle of the words
  let a=layout61(t),out=t.edge+t.edge2,reach=t.shade+t.shadeBlur*2,sx=t.wide/100,sy=t.tall/100,lean=Math.tan(-t.slant*Math.PI/180)
- let w=a.W*sx+Math.abs(lean)*a.H*sy+(out+t.glow*2.5+reach+a.size*.45)*2+4,h=a.H*sy+(out+t.glow*2.5+reach+a.size*.45)*2+4,q=t.warp&&t.bend&&w*h<4e6?2:1
+ let room=(a.big||a.size)*.45,w=a.W*sx+Math.abs(lean)*a.H*sy+(out+t.glow*2.5+reach+room)*2+4,h=a.H*sy+(out+t.glow*2.5+reach+room)*2+4,q=t.warp&&t.bend&&w*h<4e6?2:1
  w=Math.ceil(w*q);h=Math.ceil(h*q);if(tooBig(w,h))return null
  let body=canvas(w,h),x=ctx(body);x.setTransform(q,0,0,q,w/2,h/2);x.transform(1,0,lean,1,0,0);x.scale(sx,sy);x.font=fontOf(t,a.size);x.letterSpacing=t.track/1000*a.size+'px';x.lineJoin='round'
  if(t.edge2){x.strokeStyle=x.fillStyle=t.edge2Color;x.lineWidth=out*2;glyphs(x,t,a,'stroke')}
@@ -189,7 +236,7 @@ function wordPic(t){                             // {c: canvas, q: its pixels fo
   if(t.fill==='grad'){let r=x.createLinearGradient(0,-a.H/2,0,a.H/2);r.addColorStop(.1,t.color);r.addColorStop(.9,t.color2);x.fillStyle=r}
   if(t.fill==='tone'){x.fillStyle=t.color2;glyphs(x,t,a,'fill');let s=Math.max(2,t.tone),n=Math.max(4,Math.round(s*2)),c=canvas(n,n),y=ctx(c);y.fillStyle=t.color;y.beginPath();for(let [u,v] of [[0,0],[n,0],[0,n],[n,n],[n/2,n/2]]){y.moveTo(u,v);y.arc(u,v,n*.24,0,7)}y.fill()
    let r=x.createPattern(c,'repeat');r.setTransform(new DOMMatrix().scale(s/n));x.fillStyle=r}
-  glyphs(x,t,a,'fill')}
+  glyphs(x,t,a,'fill',true)}
  if(t.warp&&t.bend){body=bent(body,t.warp,t.bend/100);if(!body)return null}
  if(!t.glow&&!t.shade&&!t.shadeBlur)return {c:body,q,size:a.size}
  let all=canvas(body.width,body.height),y=ctx(all)
@@ -243,14 +290,14 @@ const lookKnobs=[
 const boxKnobs=[...lookKnobs,{k:'tailKind',name:'หาง',pick:{point:'แหลม',dots:'ฟองความคิด',none:'ไม่มี'}},{k:'tailWide',name:'หาง กว้าง',min:4,max:70,show:b=>b.tail&&b.tailKind!=='none'},{k:'bend',name:'หาง โค้ง',min:-80,max:80,show:b=>b.tail&&b.tailKind==='point'}]
 const placeKnobs=[{k:'fit',name:'ขนาดในกล่อง',pick:{shrink:'ย่อเมื่อล้น',full:'เต็มกล่อง',free:'ตามที่ตั้ง'}},{k:'pad',name:'เว้นขอบ %',min:0,max:60},{row:[{k:'wrap',flag:'ตัดบรรทัดให้พอดีกล่อง'}]}]
 function knobs(host,list,get,changed){
- let syncs=[],flag=o=>{let b=make61('button',{type:'button',textContent:o.flag,onclick(){get()[o.k]=!get()[o.k];sync();changed(o.k)}});syncs.push(v=>{b.classList.toggle('on',!!v[o.k]);b.setAttribute('aria-pressed',!!v[o.k])});return b}
+ let syncs=[],flag=o=>{let b=make61('button',{type:'button',textContent:o.flag,onclick(){get()[o.k]=!get()[o.k];sync();changed(o.k)}});syncs.push(v=>{b.hidden=!!v.only&&!v.only.includes(o.k);b.classList.toggle('on',!!v[o.k]);b.setAttribute('aria-pressed',!!v[o.k])});return b}
  for(let o of list){let line=make61('div',{className:'knob61'}),put=v=>{get()[o.k]=v;sync();changed(o.k)}
   if(o.row)line.append(...o.row.map(flag)),line.classList.add('flags61')
   else{line.append(make61('span',{textContent:o.name}))
    if(o.pick){let s=make61('select',{ariaLabel:o.name,onchange(){put(o.num?+s.value:s.value)}},...Object.entries(o.pick).map(([v,name])=>new Option(name,v)));line.append(s);syncs.push(v=>s.value=v[o.k])}
    else if(o.color){let c=make61('input',{type:'color',ariaLabel:o.name,oninput(){put(c.value)}}),quick=(name,v)=>make61('button',{type:'button',textContent:name,onclick(){put(v)}});line.append(quick('ดำ','#000000'),quick('ขาว','#ffffff'),quick('เทา','#8c8c8c'),c);syncs.push(v=>c.value=v[o.k])}
    else{let r=make61('input',{type:'range',min:o.min,max:o.max,step:o.step||1,ariaLabel:o.name,oninput(){put(+r.value)}}),i=make61('input',{type:'number',min:o.min<0?-(o.top||-o.min):o.min,max:o.top||o.max,step:'any',ariaLabel:o.name,onchange(){put(Math.max(+i.min,Math.min(+i.max,+i.value||0)))}});line.append(r,i);syncs.push(v=>{r.value=v[o.k];i.value=v[o.k]})}}
-  if(o.show)syncs.push(v=>line.hidden=!o.show(v))
+  if(o.show||!o.row)syncs.push(v=>line.hidden=!!v.only&&!v.only.includes(o.k)||!!o.show&&!o.show(v))
   host.append(line)}
  function sync(){let v=get();if(v)syncs.forEach(f=>f(v))}
  return sync}
@@ -269,11 +316,12 @@ function loadFonts(){return fontWait??=(async()=>{
  catch{try{let v=await queryLocalFonts();if(!v.length)throw 0;fonts61=[...new Set(v.map(f=>f.family))].map(name=>({name,thai:null}));$('fontNote').textContent=''}
   catch{fonts61=usual;fontWait=null;$('fontNote').textContent='ยังดึงฟอนต์ทั้งเครื่องไม่ได้ ปิด INKFRAME แล้วเปิดใหม่หนึ่งครั้ง'}}
  fonts61.sort((a,b)=>!!b.thai-!!a.thai||a.name.localeCompare(b.name));fontRows()})()}
-function fontRows(){if(!fonts61)return;let find=$('fontFind').value.trim().toLowerCase(),only=$('fontThai').checked,now=textNow?.t.font,rows=fonts61.filter(f=>(!only||f.thai!==false)&&f.name.toLowerCase().includes(find))
+function fontRows(){if(!fonts61)return;let find=$('fontFind').value.trim().toLowerCase(),only=$('fontThai').checked,now=viewT()?.font,rows=fonts61.filter(f=>(!only||f.thai!==false)&&f.name.toLowerCase().includes(find))
  $('fontList').replaceChildren(...rows.map(f=>{let s=make61('span',{textContent:f.thai===false?'Abc 123':'กขค สวัสดี'});s.style.fontFamily='"'+f.name.replace(/["\\]/g,'')+'","Leelawadee UI"'
-  let b=make61('button',{type:'button',className:f.name===now?'on':'',onclick(){textNow.t.font=f.name;for(let e of $('fontList').children)e.classList.toggle('on',e===b);$('fontNow').textContent=f.name;textShow()}},make61('small',{textContent:f.name}),s);return b}))
+  let b=make61('button',{type:'button',className:f.name===now?'on':'',value:f.name,onclick(){viewT().font=f.name;fontMark();textShow()}},make61('small',{textContent:f.name}),s);return b}))
  if(!rows.length)$('fontList').append('ไม่พบฟอนต์ชื่อนี้')
  $('fontList').querySelector('.on')?.scrollIntoView({block:'nearest'})}
+function fontMark(){let now=viewT().font;$('fontNow').textContent=now;for(let e of $('fontList').children)e.classList?.toggle('on',e.value===now)}
 $('fontFind').oninput=fontRows;$('fontThai').onchange=fontRows
 
 /* ---------- ready-made looks ---------- */
@@ -290,13 +338,28 @@ const lum=c=>(parseInt(c.slice(1,3),16)*.3+parseInt(c.slice(3,5),16)*.59+parseIn
 /* ---------- the window ---------- */
 let textAt=null,textNow=null,showing=0
 const nowT=()=>textNow?.t,nowB=()=>textNow?.t.box
-const syncs61=[knobs($('letterPane'),letterKnobs,nowT,()=>textShow()),knobs($('effectPane'),effectKnobs,nowT,()=>textShow()),kindGrid($('kindPane'),nowB,()=>{knobSync();textShow()}),knobs($('placePane'),placeKnobs,nowT,()=>textShow()),knobs($('boxPane'),boxKnobs,nowB,k=>{
+// While some words are selected the font, letter and effect panes show and change only those words.
+function viewT(){let v=textNow,t=v?.t,p=v?.pick;if(!p)return t
+ let now=t.spans?.find(s=>s.a<=p.a&&p.a<s.b),put=(k,v)=>paintSpan(t,p.a,p.b,look=>({...look,[k]:v}))
+ return new Proxy(t,{get:(_,k)=>k==='only'?['size',...spanKeys]:k==='size'?tenth(t.size*scaleAt(now)):spanKeys.includes(k)&&now?.[k]!==undefined?now[k]:t[k],set:(_,k,v)=>{if(k==='size')put('scale',Math.max(10,Math.min(1000,tenth(v/t.size*100))));else if(spanKeys.includes(k))put(k,v);return true}})}
+function pickWords(){                            // the words selected in the box where they are typed; all of them is the same as none
+ let v=textNow;if(!v)return;let e=$('textWords'),s=v.t.content,a=e.selectionStart,b=e.selectionEnd
+ while(a<b&&/\s/.test(s[a]))a++;while(b>a&&/\s/.test(s[b-1]))b--;if(a<b)[a,b]=snap61(s,a,b)
+ let p=a<b&&s.slice(a,b)!==s.trim()?{a,b}:null;if(JSON.stringify(p)===JSON.stringify(v.pick||null)&&v.told)return
+ v.pick=p;v.told=true;wordBar();knobSync();fontMark()}
+function wordBar(){let {t,pick:p}=textNow,s=p&&t.content.slice(p.a,p.b).replace(/\s+/g,' ');$('wordBar').classList.toggle('picked',!!p);$('textLooks').hidden=!!p
+ $('wordTell').textContent=p?'กำลังแต่งเฉพาะ “'+(s.length>22?s.slice(0,21)+'…':s)+'”':'ลากคลุมบางคำด้านบนเพื่อแต่งเฉพาะคำนั้น';$('wordAll').hidden=!p
+ $('wordClear').hidden=!t.spans?.some(v=>!p||v.a<p.b&&v.b>p.a);$('wordClear').textContent=p?'ล้างคำนี้':'ล้างที่แต่งเฉพาะคำ'}
+document.addEventListener('selectionchange',()=>{if(document.activeElement===$('textWords'))pickWords()})
+on('wordAll',()=>{let e=$('textWords');e.setSelectionRange(e.selectionEnd,e.selectionEnd);pickWords()})
+on('wordClear',()=>{let {t,pick:p}=textNow;if(p)paintSpan(t,p.a,p.b,()=>({}));else delete t.spans;knobSync();fontMark();textShow()})
+const syncs61=[knobs($('letterPane'),letterKnobs,viewT,()=>textShow()),knobs($('effectPane'),effectKnobs,viewT,()=>textShow()),kindGrid($('kindPane'),nowB,()=>{knobSync();textShow()}),knobs($('placePane'),placeKnobs,nowT,()=>textShow()),knobs($('boxPane'),boxKnobs,nowB,k=>{
  let b=nowB();if(k==='tailKind'&&b.tailKind!=='none'&&!b.tail){let R=reach(b.pts);b.tail=[tenth(-R.w*.22),tenth(R.b+R.h*.32)];knobSync()}
  if(k==='tailKind'&&b.tailKind==='none')b.tail=null;textShow()})]
 const knobSync=()=>syncs61.forEach(f=>f())
 function tab61(name){for(let b of $('textTabs').children){let on=b.dataset.pane===name;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);$(b.dataset.pane).hidden=!on}if(name==='fontPane')$('fontList').querySelector('.on')?.scrollIntoView({block:'nearest'})}
 for(let b of $('textTabs').children)b.onclick=()=>tab61(b.dataset.pane)
-function pickPart(i){let v=textNow;v.t=partsOf(v.all)[i];$('textWords').value=v.t.content;$('fontNow').textContent=v.t.font
+function pickPart(i){let v=textNow;v.t=partsOf(v.all)[i];$('textWords').value=v.t.content;$('fontNow').textContent=v.t.font;v.pick=null;v.told=false
  let parts=partsOf(v.all);$('textParts').hidden=parts.length<2;$('textParts').replaceChildren(...parts.map((_,j)=>make61('button',{type:'button',textContent:'กล่อง '+(j+1),className:j===i?'on':'',onclick(){pickPart(j);$('textWords').focus()}})))
  knobSync();lookRow();fontRows();textShow()}
 function openText(l,p,part){
@@ -312,15 +375,15 @@ function openText(l,p,part){
  let tab=$('textTabs').querySelector('[data-pane=balloonPane]');tab.hidden=!t.box;tab61(t.box&&!textNow.t.content?'balloonPane':'fontPane')
  $('textDialog').showModal();pickPart(i);loadFonts();$('textWords').focus();if(l)$('textWords').select()}
 function textShow(){if(!showing)showing=requestAnimationFrame(()=>{showing=0;if(!$('textDialog').open)return
- let t=textNow.t,v=$('textView'),x=ctx(v),c=textPic(textNow.all,t);x.clearRect(0,0,v.width,v.height);$('textOk').disabled=!c
+ wordBar();let t=textNow.t,v=$('textView'),x=ctx(v),c=textPic(textNow.all,t);x.clearRect(0,0,v.width,v.height);$('textOk').disabled=!c
  $('textNote').textContent=c===null?'ใหญ่เกินไป ลดขนาดก่อน':c&&t.box&&t.fit==='shrink'&&c.size&&c.size<t.size-.5?'ย่อตัวอักษรเหลือ '+Math.round(c.size)+' ให้พอดีกล่อง':''
  if(c){let s=Math.min(1,v.width/c.c.width,v.height/c.c.height);x.imageSmoothingQuality='high';x.drawImage(c.c,(v.width-c.c.width*s)/2,(v.height-c.c.height*s)/2,c.c.width*s,c.c.height*s)}})}
-$('textWords').oninput=()=>{textNow.t.content=$('textWords').value;textShow()}
+$('textWords').oninput=()=>{retype(textNow.t,$('textWords').value,$('textWords').selectionEnd);textNow.told=false;pickWords();textShow()}
 $('textDialog').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();e.stopPropagation();$('textOk').click()}}
 on('textCancel',()=>$('textDialog').close())
-on('textOk',()=>{let {id,p,k,all:t,t:now,was}=textNow;for(let v of partsOf(t))v.content=v.content.replace(/\s+$/,'');let c=textPic(t);if(!c)return
+on('textOk',()=>{let {id,p,k,all:t,t:now,was}=textNow;for(let v of partsOf(t)){v.content=v.content.replace(/\s+$/,'');if(v.spans)setSpans(v,v.spans)}let c=textPic(t);if(!c)return
  let l=id&&d.layers.find(v=>v.id===id);$('textDialog').close()
- let {content,box,dx,dy,color:_,at,more,...style}=now;memo61(box?'textBox61':'text61',style);if(box)keepLook(box)
+ let {content,box,dx,dy,color:_,at,more,spans,...style}=now;memo61(box?'textBox61':'text61',style);if(box)keepLook(box)
  if(id&&!l)return say('ไม่พบข้อความนี้แล้ว')
  if(l){n=d.layers.indexOf(l);mode='';if(k===1&&JSON.stringify(t)===was)return refresh()
   edit(()=>{let a=textPin(l,t.align);if(l.name===title61(fullText(l.text)))l.name=title61(t);l.text=t;if(k!==1)l.s=1;textTiles(l,c);if(!box){let b=textPin(l,t.align);l.x+=a.x-b.x;l.y+=a.y-b.y}});return}
