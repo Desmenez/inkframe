@@ -2,7 +2,9 @@
  One layer holds one set: l.panels={x,y,w,h,line,gap,tree,off} in the layer's own coordinates; the lines are ordinary tiles made from it,
  so the canvas, the exports and older pages show them without knowing about panels.
  tree: a leaf {id}, or {cut:'h'|'v',a,b,kids:[first,second]} where a line crosses the four-sided area at the fractions a and b of its sides.
- Leaves with the same id are one joined panel; ids in off are empty places. */
+ Leaves with the same id are one joined panel; ids in off are empty places.
+ A layer inside a panel has l.inside={set:key,id,free}; panels.cells keeps the shape of each panel, {id:[up to the middle of the line, up to its inner edge]},
+ so render() can hide the rest without this file (the start page has no panels.js). */
 const cut62=(cut,a,b,...kids)=>({cut,a,b,kids}),leaf62=()=>({id:0})
 const sets62=[
  ['เต็มช่อง',.75,()=>leaf62()],
@@ -41,10 +43,13 @@ function inset62(poly,by){                         // every side moves inwards b
 function cells62(P,by=P.gap/2+P.line/2){           // one entry for each panel: its lines, already moved in by the gap
  let all=new Map();for(let {node,quad} of walk62(P).leaves)all.has(node.id)?all.get(node.id).push(quad):all.set(node.id,[quad])
  return [...all].map(([id,quads])=>({id,quads,off:P.off.includes(id),loops:join62(quads).loops.map(v=>inset62(v,by))}))}
-function trace62(x,loops){x.beginPath();for(let v of loops){v.forEach(p=>x.lineTo(...p));x.closePath()}}
+function trace62(x,loops){x.beginPath();for(let v of loops){v.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.closePath()}}
+function shape62(P){                               // pictures below the lines reach the middle of the line, pictures above stop at its inner edge
+ P.key??=uid();P.cells={};let fine=c=>c.loops.map(v=>v.map(p=>p.map(q=>+q.toFixed(2)))),inner=cells62(P,P.gap/2+Math.max(P.line/2,P.line-.5))
+ cells62(P).forEach((c,i)=>{if(!c.off)P.cells[c.id]=[fine(c),fine(inner[i])]})}
 function stroke62(x,P){x.strokeStyle='#000000';x.lineJoin='miter';x.miterLimit=6;x.lineWidth=P.line;for(let c of cells62(P))if(!c.off)for(let v of c.loops){trace62(x,[v]);x.stroke()}}
 function panelTiles(l){                            // only the tiles that a line passes get a picture
- let P=l.panels,pad=P.line*1.5+2,need=new Map()
+ let P=l.panels,pad=P.line*1.5+2,need=new Map();shape62(P)
  for(let c of cells62(P))if(!c.off)for(let v of c.loops)v.forEach((p,i)=>{let q=v[(i+1)%v.length],count=Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/64)||1
   for(let s=0;s<count;s++){let a=mix62(p,q,s/count),b=mix62(p,q,(s+1)/count),x0=Math.min(a[0],b[0])-pad,x1=Math.max(a[0],b[0])+pad,y0=Math.min(a[1],b[1])-pad,y1=Math.max(a[1],b[1])+pad
    for(let i=Math.floor(x0/T);i<=Math.floor(x1/T);i++)for(let j=Math.floor(y0/T);j<=Math.floor(y1/T);j++){let k=i+','+j,m=need.get(k)||[T,T,0,0];need.set(k,[Math.max(0,Math.min(m[0],Math.floor(x0-i*T))),Math.max(0,Math.min(m[1],Math.floor(y0-j*T))),Math.min(T,Math.max(m[2],Math.ceil(x1-i*T))),Math.min(T,Math.max(m[3],Math.ceil(y1-j*T)))])}}})
@@ -77,18 +82,29 @@ function tidy62(node){                             // both halves are the same p
 
 /* ---------- options of the tool ---------- */
 const plain62={line:6,gap:24,left:40,right:40},look62={...plain62,...memo61('panel62')}
-let pick62=null,joining62=false
+let pick62=null,joining62=false,into62=null,over62=null
 const panelLayer=()=>{let l=d&&L();return tool==='Frame'&&!busyAI&&l?.panels&&l.visible&&!l.locked?l:null}
 const cell62=l=>l&&pick62!=null?cells62(l.panels).find(c=>c.id===pick62):null
 const box62=make61('div',{id:'panelOpts',hidden:true}),grid62=make61('div',{className:'kinds61'}),tools62=make61('div',{className:'acts62'}),note62=make61('p',{className:'note62'})
-sets62.forEach(([name,,tree],i)=>{let c=canvas(60,40),x=ctx(c),P={x:14,y:3,w:32,h:34,line:1.4,gap:2.5,off:[],tree:number62(tree())};x.fillStyle='#ffffff';x.fillRect(11,0,38,40);stroke62(x,P)
- grid62.append(make61('button',{type:'button',title:'วาง '+name,onclick(){place62(i)}},c,make61('span',{textContent:name})))})
+const mine62=()=>(memo61('panelSets62')||[]).map(v=>({...v,own:true}))
+function draw62(){                                 // the ready-made sets, then the owner's
+ grid62.replaceChildren(...[...sets62.map(([name,ratio,tree])=>({name,ratio,tree:number62(tree()),off:[]})),...mine62()].map((v,i)=>{
+  let c=canvas(60,40),x=ctx(c),P={x:14,y:3,w:32,h:34,line:1.4,gap:2.5,off:v.off,tree:v.tree};x.fillStyle='#ffffff';x.fillRect(11,0,38,40);stroke62(x,P)
+  let b=make61('button',{type:'button',title:'วาง '+v.name,onclick(){place62(v)}},c,make61('span',{textContent:v.name}));if(!v.own)return b
+  return make61('div',{className:'own62'},b,make61('button',{type:'button',textContent:'×',title:'ลบแม่แบบ '+v.name,onclick(){if(!confirm('ลบแม่แบบ "'+v.name+'" ไหม ช่องที่วางไปแล้วไม่หาย'))return
+   let list=memo61('panelSets62')||[];list.splice(i-sets62.length,1);memo61('panelSets62',list);draw62()}}))}))}
 function number62(tree){let i=0,go=v=>v.cut?v.kids.forEach(go):v.id=++i;go(tree);return tree}
 const act62=(name,title,onclick)=>{let b=make61('button',{type:'button',textContent:name,title,onclick});tools62.append(b);return b}
 const splitH=act62('ผ่าบน-ล่าง','แบ่งช่องที่เลือกเป็นช่องบนกับช่องล่าง',()=>split62('h')),splitV=act62('ผ่าซ้าย-ขวา','แบ่งช่องที่เลือกเป็นช่องซ้ายกับช่องขวา',()=>split62('v'))
 const joinB=act62('รวมช่อง','รวมช่องที่เลือกกับช่องข้างกัน (หรือ Shift + คลิกช่องข้างกัน)',()=>{joining62=!joining62;sync62();paint()}),dropB=act62('ลบช่อง','ลบเฉพาะกรอบของช่องที่เลือก ภาพวาดไม่ถูกลบ',()=>drop62())
 const freeB=act62('ลากกรอบเอง','เลิกปรับชุดนี้ แล้วลากกรอบอิสระลงเลเยอร์ภาพ',()=>{let j=picture62();if(j<0)return say('เพิ่มเลเยอร์ใหม่ก่อน แล้วค่อยลากกรอบ');n=j;mode='';refresh();say('ลากกรอบลงเลเยอร์ '+L().name)})
-box62.append(grid62,tools62,note62)
+const keepB=act62('บันทึกเป็นแม่แบบ','เก็บการจัดช่องชุดนี้ไว้ใช้ซ้ำ ไม่รวมภาพวาด',()=>{
+ let P=panelLayer()?.panels;if(!P)return
+ let list=memo61('panelSets62')||[],name=prompt('ชื่อแม่แบบ','แบบของฉัน '+(list.length+1))?.trim().slice(0,24);if(!name)return
+ list.push({name,ratio:+(P.h/P.w).toFixed(4),tree:structuredClone(P.tree),off:[...P.off],line:P.line,gap:P.gap})
+ try{memo61('panelSets62',list)}catch{return say('บันทึกแม่แบบไม่ได้ พื้นที่เก็บเต็ม')}
+ draw62();say('บันทึกแม่แบบ '+name+' แล้ว • อยู่ท้ายรายการแม่แบบ')})
+draw62();box62.append(grid62,tools62,note62)
 const knobs62=knobs(box62,[{k:'line',name:'หนาเส้น',min:1,max:30,top:80},{k:'gap',name:'ระยะห่างช่อง',min:0,max:120,top:400},{k:'left',name:'ขอบซ้าย',min:0,max:200,top:2000},{k:'right',name:'ขอบขวา',min:0,max:200,top:2000}],()=>look62,setting62)
 $('brushBar').after(box62)
 function picture62(){let j=n;while(j>=0&&(d.layers[j].text||d.layers[j].panels))j--;return j<0?d.layers.findIndex(v=>!v.text&&!v.panels):j}
@@ -106,26 +122,28 @@ function setting62(k){
  if(!still62)mark()                                // one step of undo for one pull of a slider
  if(k==='line'||k==='gap')P[k]=look62[k];else{let a=(look62.left-l.x)/l.s,b=(d.w-look62.right-l.x)/l.s;k==='left'?moveEdge62(P,'l',a-P.x):moveEdge62(P,'r',b-P.x-P.w)}
  panelTiles(l);paint();clearTimeout(still62);still62=setTimeout(()=>{still62=0;finish()},450)}
-function place62(i){
+function place62(set){
  if(g||busyAI||!d)return
- let {line,gap,left,right}={...plain62,...memo61('panel62')},[name,ratio,tree]=sets62[i],w=d.w-left-right;if(w<80)return say('ขอบซ้ายขวากว้างเกินไป ลดลงก่อน')
+ let {line,gap,left,right}={...plain62,...memo61('panel62'),...(set.own?{line:set.line,gap:set.gap}:{})},{name,ratio}=set,w=d.w-left-right;if(w<80)return say('ขอบซ้ายขวากว้างเกินไป ลดลงก่อน')
  let edge=Math.min(left,right,40),used=d.layers.filter(l=>l.panels&&l.visible).map(l=>{let P=l.panels,ys=[[P.x,P.y],[P.x+P.w,P.y],[P.x+P.w,P.y+P.h],[P.x,P.y+P.h]].map(p=>world(l,...p).y);return [Math.min(...ys),Math.max(...ys)]}).sort((a,b)=>a[0]-b[0])
  let page=d.h/d.w<2.2&&!used.length,h=page?d.h-edge*2:Math.min(w*ratio,d.h-edge*2),top=-oy/z,seen=C.height/z,y=h>seen?top+edge:top+(seen-h)/2;if(page)y=edge;y=Math.max(edge,Math.min(d.h-edge-h,y))
  let was=y;for(let [a,b] of used)if(y<b+gap&&y+h>a-gap)y=b+Math.max(gap,1)
  if(y+h>d.h-edge){let left=d.h-edge-y;if(left<h*.4)return say(was===y?'หน้านี้เตี้ยเกินไป':'ไม่มีที่ว่างต่อด้านล่าง เพิ่มความสูงของหน้าก่อน');h=left}
- let count=d.layers.filter(l=>l.panels).length+1,l=layer('ช่อง '+count+' • '+name);l.panels={x:left,y:Math.round(y),w,h:Math.round(h),line,gap,off:[],tree:number62(tree())};panelTiles(l)
+ let count=d.layers.filter(l=>l.panels).length+1,l=layer('ช่อง '+count+' • '+name);l.panels={x:left,y:Math.round(y),w,h:Math.round(h),line,gap,off:[...set.off],tree:structuredClone(set.tree)};panelTiles(l)
  pick62=l.panels.tree.cut?null:1;joining62=false;insert(l)
  if(y*z+oy>C.height*.75||(y+h)*z+oy<C.height*.25)oy=40-y*z
  paint();say('วาง '+name+' แล้ว • ภาพวาดเดิมอยู่ในเลเยอร์ของมัน')}
-function change62(f){let l=panelLayer();if(!l||g)return;let P=structuredClone(l.panels);if(f(P)===false)return;edit(()=>{l.panels=P;panelTiles(l)})}
+const held62=(P,id)=>d.layers.filter(l=>l.inside&&l.inside.set===P.key&&l.inside.id===id)
+function change62(f){let l=panelLayer();if(!l||g)return;let P=structuredClone(l.panels),more=f(P);if(more===false)return;edit(()=>{l.panels=P;panelTiles(l);more?.()})}
 function split62(cut){change62(P=>{
  let mine=walk62(P).leaves.filter(v=>v.node.id===pick62);if(!mine.length)return false
  if(mine.length>1){let id=newId62(P);mine.slice(1).forEach(v=>v.node.id=id++);say('แยกกลับเป็นช่องเดิมแล้ว');return}
  let {node,quad:[A,B,D,E]}=mine[0],len=cut==='h'?Math.min(E[1]-A[1],D[1]-B[1]):Math.min(B[0]-A[0],D[0]-E[0]);if(len<room62(P)*2.2){say('ช่องนี้เล็กเกินไปที่จะผ่า');return false}
+ if(held62(P,pick62).length)say('ผ่าแล้ว • ภาพที่อยู่ในช่องเดิมอยู่ใน'+(cut==='h'?'ช่องบน':'ช่องซ้าย'))
  let id=node.id;Object.assign(node,{cut,a:.5,b:.5,kids:[{id},{id:newId62(P)}]});delete node.id})}
 function merge62(other){change62(P=>{
  let all=walk62(P).leaves,quads=all.filter(v=>v.node.id===pick62||v.node.id===other).map(v=>v.quad),v=join62(quads);if(v.loops.length!==1){say('รวมได้เฉพาะช่องที่ติดกัน');return false}
- all.forEach(v=>{if(v.node.id===other)v.node.id=pick62});P.off=P.off.filter(v=>v!==other&&v!==pick62);P.tree=tidy62(P.tree);joining62=false})}
+ all.forEach(v=>{if(v.node.id===other)v.node.id=pick62});P.off=P.off.filter(v=>v!==other&&v!==pick62);P.tree=tidy62(P.tree);joining62=false;return ()=>held62(P,other).forEach(v=>v.inside.id=pick62)})}
 function drop62(){change62(P=>{
  if(P.off.includes(pick62)){P.off=P.off.filter(v=>v!==pick62);return}
  if(cells62(P).filter(c=>!c.off).length<2){say('เหลือช่องเดียวแล้ว ถ้าไม่ใช้ชุดนี้ให้ลบเลเยอร์');return false}
@@ -151,6 +169,7 @@ function movePanel(e){
  if(!g.moved&&Math.hypot(e.offsetX-g.x,e.offsetY-g.y)<4||!g.hit||g.hit.id!=null)return
  g.moved=true;let l=g.panel,q=local(l,point(e)),dx=q.x-g.from.x,dy=q.y-g.from.y,P=g.work=structuredClone(l.panels)
  if(g.hit.edge)moveEdge62(P,g.hit.edge,'tb'.includes(g.hit.edge)?dy:dx);else moveCut62(P,g.hit.cut,g.hit.end,dx,dy,6/(z*l.s))
+ shape62(P)
  schedule()}
 function endPanel(e){
  movePanel(e);let v=g,l=v.panel;g=null
@@ -176,6 +195,32 @@ function panelOver(){
  for(let v of list){bar(v.p,v.q,hot?.cut===v.cut&&hot.end==null);v.ends.forEach((p,i)=>dot(p,hot?.cut===v.cut&&hot.end===i?8:5.5))}
  for(let [k,v] of Object.entries(edges)){if(hot?.edge===k)bar(...v,true);let c=mix62(...v,.5),s=5*r;X.fillStyle=teal;X.fillRect(c[0]-s,c[1]-s,s*2,s*2)}
  X.restore()}
-{let show=paint;paint=function(){let l=g?.moved&&g.panel;if(l){l.visible=false;try{show()}finally{l.visible=true}}else show();if(d)panelOver()}
- let sync=sync55;sync55=function(){sync();box62.hidden=tool!=='Frame';if(d)sync62()}
- let list=refresh;refresh=function(){list();sync62()}}
+
+/* ---------- a layer inside a panel ---------- */
+function under62(p){                               // the panel at a point of the page, topmost set first
+ for(let l of d.layers.toReversed())if(l.panels&&l.visible){let q=local(l,p),id=idAt62(walk62(l.panels).leaves,q.x,q.y);if(id!=null&&!l.panels.off.includes(id))return {l,id}}
+ return null}
+function stop62(){if(!into62)return;into62=over62=null;C.style.cursor=tool==='Move'?'move':'crosshair';row62();schedule()}
+function row62(){
+ let l=L(),at=l.inside,real=at&&d.layers.some(v=>v.panels?.key===at.set&&v.panels.cells?.[at.id]);$('panelRow').hidden=!!l.panels
+ let a=$('intoPanel'),b=$('passPanel');a.textContent=into62?'ยกเลิก':real&&!at.free?'ย้ายไปช่องอื่น':'ใส่ในช่อง';a.classList.toggle('on',!!into62);a.disabled=l.locked
+ a.title='กดแล้วคลิกช่องบนหน้า ส่วนที่ล้นช่องจะถูกซ่อน ไม่ถูกลบ';b.hidden=!real;b.disabled=l.locked;b.classList.toggle('on',!!at?.free);b.title=at?.free?'กดเพื่อให้อยู่ในช่องเหมือนเดิม':'ให้ภาพเลเยอร์นี้ล้นออกนอกช่องได้'}
+on('intoPanel',()=>{if(into62)return stop62();if(busyAI||g||!d||L().locked)return
+ if(!d.layers.some(l=>l.panels&&l.visible))return say('ยังไม่มีช่องบนหน้า วางแม่แบบจากเครื่องมือกรอบช่องก่อน')
+ into62=L().id;C.style.cursor='pointer';row62();paint();say('คลิกช่องที่จะใส่ '+L().name+' • Esc เพื่อยกเลิก')})
+on('passPanel',()=>{if(busyAI||g||!L().inside)return;let free=!L().inside.free;edit(()=>{L().inside.free=free});say(free?'เลเยอร์นี้ทะลุช่องได้แล้ว':'เลเยอร์นี้กลับมาอยู่ในช่องแล้ว')})
+C.addEventListener('pointerdown',e=>{
+ if(!into62||e.button||space)return;e.stopImmediatePropagation();e.preventDefault();if(busyAI||g)return
+ let at=under62(point(e)),l=L();if(!at)return say('ตรงนี้ไม่มีช่อง คลิกในช่อง หรือกด Esc เพื่อยกเลิก')
+ stop62();edit(()=>{if(!at.l.panels.cells)shape62(at.l.panels);l.inside={set:at.l.panels.key,id:at.id}});say('ใส่ในช่องแล้ว • ส่วนที่ล้นถูกซ่อน ไม่ถูกลบ')},true)
+C.addEventListener('pointermove',e=>{if(into62&&!g){over62=point(e);schedule()}},true)
+window.addEventListener('keydown',e=>{if(into62&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();stop62();say('ยกเลิกแล้ว')}},true)
+function intoOver(){                               // while a panel is being chosen: all of them outlined, the one under the pointer filled
+ let hot=over62&&under62(over62);X.save()
+ for(let l of d.layers)if(l.panels&&l.visible){let m=matrix(l);X.setTransform(z,0,0,z,ox,oy);X.transform(m.a,m.b,m.c,m.d,m.e,m.f);X.strokeStyle=X.fillStyle='#00a7a4';X.lineWidth=2.5/(z*l.s)
+  for(let c of cells62(l.panels))if(!c.off){trace62(X,c.loops);X.stroke();if(hot?.l===l&&hot.id===c.id){X.globalAlpha=.22;X.fill();X.globalAlpha=1}}}
+ X.restore()}
+
+{let show=paint;paint=function(){let l=g?.moved&&g.panel;if(l){let P=l.panels;l.visible=false;l.panels=g.work;try{show()}finally{l.visible=true;l.panels=P}}else show();if(d){panelOver();if(into62)intoOver()}}
+ let sync=sync55;sync55=function(){stop62();sync();box62.hidden=tool!=='Frame';if(d)sync62()}
+ let list=refresh;refresh=function(){if(into62&&into62!==L().id)stop62();list();sync62();row62()}}

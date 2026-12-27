@@ -183,7 +183,7 @@ $('historyBox').querySelector('small').replaceWith(head('เวอร์ชั�
 label('recall', 'ดูตัวอย่าง / คืนเวอร์ชัน')
 const layerParts = [head('เลเยอร์'), el('div', {className: 'mix6'}, $('blend'), el('div', {}, $('opacity'), $('alpha'))), $('list'), $('textBox'),
   act('add', 'import', 'copy', mergeBtn, 'del'), act('up', 'down', 'rename', 'group', 'lock'), $('file'),
-  row($('mask'), $('restore')), $('historyBox'),
+  row($('mask'), $('restore')), $('panelRow'), $('historyBox'),
   head('ขนาดและตำแหน่งเลเยอร์'), row(el('label', {}, 'ขนาด %', $('scale')), el('label', {}, 'มุม °', $('angle'))),
   row($('flipX'), $('flipY'), $('center')), $('info'), row($('stash'), $('png')), docOpts]
 attic.append(...right.childNodes)

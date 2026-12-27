@@ -144,3 +144,4 @@ body.u6 #fontList button:hover{background:var(--up)}body.u6 #fontList button.on{
 /* episodes */
 #storyBtn{max-width:240px;overflow:hidden;text-overflow:ellipsis}
 #panelOpts .knob61>span{flex-basis:84px}.acts62{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:6px 0}.acts62[hidden]{display:none}body.u6 .acts62 button{padding:6px 4px;font-size:12px}.note62{margin:6px 0 8px;font-size:12px;color:var(--dim)}
+.own62{position:relative;display:grid}body.u6 .own62 button+button{position:absolute;top:0;right:0;padding:1px 6px;font-size:13px;display:block}#panelRow[hidden]{display:none}

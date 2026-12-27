@@ -60,7 +60,7 @@ body>header button:hover{background:#3b4049}body>header #lib{background:#363c36;
 <main><canvas id=view></canvas><input id=y type=range min=0></main>
 <aside><small>NAVIGATOR</small><canvas id=nav width=220 height=72></canvas><div id=layerHeading><small>LAYERS</small><select id=layerDrop><option value="">จัดการชั้น</option><option value=merge>รวมลง</option><option value=group>กลุ่ม</option><option value=rename>ตั้งชื่อ</option><option value=copy>ทำสำเนา</option></select></div>
 <div class=row><button id=add>＋ ชั้น</button><button id=import>รูปภาพ</button><button id=copy>สำเนา</button><button id=del>ลบ</button></div><input type=file id=file hidden accept="image/png,image/jpeg,image/webp">
-<div id=list></div><div id=textBox class=row6 hidden><button id=textEdit>แก้ข้อความ / กล่อง</button><button id=textJoin title="รวมเส้นกับกล่องที่อยู่ใกล้ที่สุด ยังแก้คำแยกกันได้">เชื่อมกล่องใกล้สุด</button><button id=textSplit>แยกกล่อง</button><button id=textFlat title="วาดทับหรือลบได้ แต่แก้คำไม่ได้อีก">แปลงเป็นภาพ</button></div><button id=stash style="width:100%;margin-bottom:6px">＋ เก็บเลเยอร์เข้าคลัง</button><button id=openAI style="width:100%;background:#c5f785;color:#15210c">✦ เจน AI จากเลเยอร์นี้</button>
+<div id=list></div><div id=panelRow class=row6><button id=intoPanel>ใส่ในช่อง</button><button id=passPanel hidden>ให้ทะลุช่อง</button></div><div id=textBox class=row6 hidden><button id=textEdit>แก้ข้อความ / กล่อง</button><button id=textJoin title="รวมเส้นกับกล่องที่อยู่ใกล้ที่สุด ยังแก้คำแยกกันได้">เชื่อมกล่องใกล้สุด</button><button id=textSplit>แยกกล่อง</button><button id=textFlat title="วาดทับหรือลบได้ แต่แก้คำไม่ได้อีก">แปลงเป็นภาพ</button></div><button id=stash style="width:100%;margin-bottom:6px">＋ เก็บเลเยอร์เข้าคลัง</button><button id=openAI style="width:100%;background:#c5f785;color:#15210c">✦ เจน AI จากเลเยอร์นี้</button>
 <button id=repairStart style="width:100%;margin-top:5px;color:#ffadc1">✦ AI ซ่อมเฉพาะจุด</button>
 <div id=historyBox hidden><small>VERSION HISTORY</small><select id=versions style="width:100%"></select><button id=recall>ดู / คืนเวอร์ชัน</button></div>
 <section id=panelAI hidden style="padding:8px;background:#1a1c20;margin:6px 0;border-radius:8px">
@@ -175,12 +175,19 @@ let count=(past?.count||0)+1,wait=Math.min(60000,1000*2**count);failed.set(id,{c
 return auto?pending.get(id).catch(()=>{}):pending.get(id)}
 function composite(l,k){let im=images.get(l.tiles[k].id),m=l.mask[k]&&images.get(l.mask[k].id);if(!m)return im
 let c=canvas(),x=ctx(c);x.drawImage(im,0,0);x.globalCompositeOperation='destination-out';x.drawImage(m,0,0);return c}
+// A layer put in a comic panel (inside) shows only what lies in it; its pictures stay whole. The shapes come ready from the layer of the panels (panels.js).
+function panelOf(l,all=d.layers){let at=l.inside;if(!at||at.free)return
+let has=v=>v.panels?.key===at.set;if(!all.some(has))all=d.layers
+let set=all.find(has),shape=set?.panels.cells?.[at.id];return shape&&{set,loops:shape[all.indexOf(l)>all.indexOf(set)?1:0]}}
+function clipPanel(x,l,all){let at=panelOf(l,all);if(!at)return
+x.beginPath();for(let v of at.loops){v.forEach(([a,b],i)=>{let p=world(at.set,a,b);i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y)});x.closePath()}x.clip()}
+// alpha: true = the bare picture of a layer, 'clip' = see-through but inside its panel
 function render(x,w,h,s,tx,ty,ls=d.layers,screen=false,alpha=false){
 x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,w,h);x.save();x.setTransform(s,0,0,s,tx,ty)
 if(!alpha){x.beginPath();x.rect(0,0,d.w,d.h);x.clip();x.fillStyle='#fff';x.fillRect(0,0,d.w,d.h)}
 let waits=[]
 for(let l of ls){if(!l.visible)continue
-let m=matrix(l);x.save();x.transform(m.a,m.b,m.c,m.d,m.e,m.f);x.globalAlpha=l.alpha/100;x.globalCompositeOperation=l.blend
+let m=matrix(l);x.save();if(!alpha||alpha==='clip')clipPanel(x,l,ls);x.transform(m.a,m.b,m.c,m.d,m.e,m.f);x.globalAlpha=l.alpha/100;x.globalCompositeOperation=l.blend
 for(let [k,v] of Object.entries(l.tiles)){let [i,j]=k.split(',').map(Number),u=i*T,a=j*T,p=world(l,u+T/2,a+T/2),r=T*l.s*s*.71
 if(p.x*s+tx+r<0||p.x*s+tx-r>w||p.y*s+ty+r<0||p.y*s+ty-r>h)continue
 let missing=false;for(let t of [v,l.mask[k]])if(t&&!images.has(t.id)){waits.push(fetchTile(t.id,screen));missing=true}
@@ -347,7 +354,7 @@ $('configAI').hidden=active;$('review').hidden=!candidate
 $('compare').textContent='ดูต้นฉบับ';before=false
 }
 function showAI(t){$('notice').textContent=t;say(t);$('notice').scrollIntoView({block:'nearest'})}
-function displayLayers(){return candidate&&!before?d.layers.map((v,j)=>j===n?candidate:v):d.layers}
+function displayLayers(){return candidate&&!before?d.layers.map((v,j)=>j===n?{...candidate,inside:v.inside}:v):d.layers}
 let region57=null,select57=false,start57=null
 const views58={auto:['ตามภาพร่าง',''],front:['มองคนอ่าน','front view|looking directly at viewer|both eyes visible'],left:['หันซ้าย','facing left|side profile'],right:['หันขวา','facing right|side profile'],back:['หันหลัง','from behind|back view'],angle:['มุมเฉียง','three-quarter view'],straight:['มองตรง','straight on|front view'],high:['มุมสูง','high angle|view from above'],low:['มุมต่ำ','low angle|view from below'],top:['จากด้านบน','overhead view|top down'],depth:['จุดรวมสายตากลาง','one point perspective|central vanishing point'],diagonal:['แนวทแยง','diagonal composition|dynamic angle']}
 function directions58(){
@@ -641,13 +648,13 @@ let savedAsset=await autoAsset(out);candidate=out;lockAI(true);paint();showAI(sa
 on('gen',generateAI)
 on('compare',()=>{before=!before;$('compare').textContent=before?'ดูภาพ AI':'ดูต้นฉบับ';paint()})
 on('cancelAI',()=>{if(candidate?.repairSeed!=null&&!restoring&&paths.length){candidate=null;setBrush(true);collect();showAI('แก้ Mask หรือกดออก');return}restoring=false;candidate=null;lockAI(false);collect();paint();showAI('กลับสู่ต้นฉบับ')})
-on('accept',async()=>{let out=candidate;if(!out)return;restoring=false;paths=[];C.style.cursor=tool==='Move'?'move':'crosshair';candidate=null;lockAI(false);edit(()=>{let src=L();out.family=family(src);archive(src);archive(out);src.visible=false;d.layers.splice(++n,0,out);mode=''});$('notice').textContent='เพิ่มชั้นใหม่แล้ว • เปิดรูปตาเพื่อดูชั้นเดิม';await save()})
+on('accept',async()=>{let out=candidate;if(!out)return;restoring=false;paths=[];C.style.cursor=tool==='Move'?'move':'crosshair';candidate=null;lockAI(false);edit(()=>{let src=L();out.family=family(src);if(src.inside)out.inside={...src.inside};else delete out.inside;archive(src);archive(out);src.visible=false;d.layers.splice(++n,0,out);mode=''});$('notice').textContent='เพิ่มชั้นใหม่แล้ว • เปิดรูปตาเพื่อดูชั้นเดิม';await save()})
 
 
 on('legacy',async()=>{await save();if(!dirty)location.href='/ai'})
 function refresh(){versionList();char60();pose60(); $('sourceAI').textContent='SOURCE  /  '+L().name;
 let l=L();$('list').replaceChildren();d.layers.forEach((item,j)=>{let row=document.createElement('div'),v=document.createElement('button'),label=document.createElement('span'),img=new Image()
-row.className=j===n?'active':'';v.textContent=item.visible?'◉':'○';label.textContent=(item.locked?'🔒 ':'')+(item.group?'['+item.group+'] ':'')+item.name;label.title=label.textContent
+row.className=j===n?'active':'';v.textContent=item.visible?'◉':'○';label.textContent=(item.locked?'🔒 ':'')+(panelOf(item)?'▣ ':'')+(item.group?'['+item.group+'] ':'')+item.name;label.title=label.textContent
 let t=Object.values(item.tiles)[0];if(t){let c=images.get(t.id);if(c){let thumb=canvas(54,54);ctx(thumb).drawImage(c,0,0,54,54);img.src=thumb.toDataURL()}else img.src='/tile/'+t.id}
 row.append(v,img,label);$('list').prepend(row);row.draggable=true;row.ondragstart=e=>e.dataTransfer.setData('text/x-inkframe-layer',item.id);row.ondragover=e=>e.preventDefault();row.ondrop=e=>{e.preventDefault();let id=e.dataTransfer.getData('text/x-inkframe-layer'),i=d.layers.findIndex(l=>l.id===id);if(i>=0&&i!==j)move(i,j)}
 row.onclick=()=>{if(j!==n){n=j;mode='';refresh()}};row.ondblclick=()=>$('rename').click()
@@ -661,7 +668,7 @@ function move(i,j){if(d.layers[i]&&d.layers[j])edit(()=>{d.layers.splice(j,0,d.l
 function insert(l,more){edit(()=>{mode='';d.layers.splice(++n,0,l);more?.()});$('list').querySelector('.active').scrollIntoView({block:'nearest'})}
 on('add',()=>insert(layer('Layer '+(d.layers.length+1))))
 // A copy gets the old versions as well, as a history of its own (the picture files are shared).
-on('copy',()=>{let l=L(),id=uid(),past=(d.versions||[]).filter(v=>family(v)===family(l));insert({...structuredClone(l),name:l.name+' copy',id,family:null,locked:false},()=>{if(past.length)d.versions.push(...past.map(v=>({...structuredClone(v),id:uid(),family:id})))})})
+on('copy',()=>{let l=L(),id=uid(),past=(d.versions||[]).filter(v=>family(v)===family(l));insert({...structuredClone(l),name:l.name+' copy',id,family:null,locked:false,...(l.panels?{panels:{...structuredClone(l.panels),key:uid()}}:{})},()=>{if(past.length)d.versions.push(...past.map(v=>({...structuredClone(v),id:uid(),family:id})))})})
 on('up',()=>move(n,n+1));on('down',()=>move(n,n-1))
 on('del',()=>edit(()=>{d.layers.splice(n,1);n=Math.min(n,d.layers.length-1);mode=''}))
 on('lock',()=>edit(()=>L().locked=!L().locked))
@@ -1012,13 +1019,15 @@ async function merge55(){
 if(!n||L().locked||d.layers[n-1].locked||!L().visible||!d.layers[n-1].visible)return say('เลือกสองชั้นที่มองเห็นและปลดล็อก')
 let pair=d.layers.slice(n-1,n+1)
 if(pair.some(l=>l.blend!=='source-over'))return say('รวมเฉพาะชั้น Normal')
+if(pair.some(l=>l.panels&&d.layers.some(v=>v.inside&&v.inside.set===l.panels.key)))return say('ชุดช่องนี้มีภาพอยู่ข้างใน จึงรวมชั้นไม่ได้')
+let stay=pair[0].inside&&JSON.stringify(pair[0].inside)===JSON.stringify(pair[1].inside)
 let keys=new Set()
 for(let l of pair)for(let k of Object.keys(l.tiles)){
 let [i,j]=k.split(',').map(Number),p=world(l,i*T+T/2,j*T+T/2),r=T*l.s*.71
 for(let u=Math.floor((p.x-r)/T);u<=Math.floor((p.x+r)/T);u++)for(let v=Math.floor((p.y-r)/T);v<=Math.floor((p.y+r)/T);v++){keys.add(u+','+v);if(keys.size>320)return say('พื้นที่ใหญ่เกินไปสำหรับการรวมชั้น')}}
-let out=layer(pair[0].name+' + '+pair[1].name),figure=pair[0].scene3dId||pair[1].scene3dId;if(figure)out.scene3dId=figure
+let out=layer(pair[0].name+' + '+pair[1].name),figure=pair[0].scene3dId||pair[1].scene3dId;if(figure)out.scene3dId=figure;if(stay)out.inside={...pair[0].inside}
 document.body.inert=true
-try{for(let k of keys){let [u,v]=k.split(',').map(Number),c=canvas(),x=ctx(c),args=[x,T,T,1,-u*T,-v*T,pair,false,true],wait=render(...args)
+try{for(let k of keys){let [u,v]=k.split(',').map(Number),c=canvas(),x=ctx(c),args=[x,T,T,1,-u*T,-v*T,pair,false,stay?true:'clip'],wait=render(...args)
 if(wait.length){await Promise.all(wait);render(...args)}
 let data=new Uint32Array(x.getImageData(0,0,T,T).data.buffer),b=[T,T,0,0]
 for(let i=0;i<data.length;i++)if(data[i]){let x=i%T,y=Math.floor(i/T);b[0]=Math.min(b[0],x);b[1]=Math.min(b[1],y);b[2]=Math.max(b[2],x+1);b[3]=Math.max(b[3],y+1)}
