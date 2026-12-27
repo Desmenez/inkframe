@@ -97,6 +97,7 @@ function number62(tree){let i=0,go=v=>v.cut?v.kids.forEach(go):v.id=++i;go(tree)
 const act62=(name,title,onclick)=>{let b=make61('button',{type:'button',textContent:name,title,onclick});tools62.append(b);return b}
 const splitH=act62('ผ่าบน-ล่าง','แบ่งช่องที่เลือกเป็นช่องบนกับช่องล่าง',()=>split62('h')),splitV=act62('ผ่าซ้าย-ขวา','แบ่งช่องที่เลือกเป็นช่องซ้ายกับช่องขวา',()=>split62('v'))
 const joinB=act62('รวมช่อง','รวมช่องที่เลือกกับช่องข้างกัน (หรือ Shift + คลิกช่องข้างกัน)',()=>{joining62=!joining62;sync62();paint()}),dropB=act62('ลบช่อง','ลบเฉพาะกรอบของช่องที่เลือก ภาพวาดไม่ถูกลบ',()=>drop62())
+const aiB=act62('✦ วาดด้วย AI','ให้ AI วาดภาพพอดีช่องที่เลือก จากร่างในช่องหรือจากคำบรรยาย',()=>ai62())
 const freeB=act62('ลากกรอบเอง','เลิกปรับชุดนี้ แล้วลากกรอบอิสระลงเลเยอร์ภาพ',()=>{let j=picture62();if(j<0)return say('เพิ่มเลเยอร์ใหม่ก่อน แล้วค่อยลากกรอบ');n=j;mode='';refresh();say('ลากกรอบลงเลเยอร์ '+L().name)})
 const keepB=act62('บันทึกเป็นแม่แบบ','เก็บการจัดช่องชุดนี้ไว้ใช้ซ้ำ ไม่รวมภาพวาด',()=>{
  let P=panelLayer()?.panels;if(!P)return
@@ -111,7 +112,7 @@ function picture62(){let j=n;while(j>=0&&(d.layers[j].text||d.layers[j].panels))
 function sync62(){
  let l=panelLayer(),c=cell62(l);if(!c){pick62=null;joining62=false}if(c?.off)joining62=false
  if(l){let P=l.panels,a=world(l,P.x,P.y),b=world(l,P.x+P.w,P.y);Object.assign(look62,{line:P.line,gap:P.gap,left:tenth(a.x),right:tenth(d.w-b.x)})}else Object.assign(look62,plain62,memo61('panel62'))
- knobs62();tools62.hidden=!l;splitH.disabled=splitV.disabled=joinB.disabled=!c||c.off;dropB.disabled=!c;dropB.textContent=c?.off?'คืนช่อง':'ลบช่อง';joinB.classList.toggle('on',joining62)
+ knobs62();tools62.hidden=!l;splitH.disabled=splitV.disabled=joinB.disabled=!c||c.off;dropB.disabled=!c;aiB.disabled=!c||!!c.off;dropB.textContent=c?.off?'คืนช่อง':'ลบช่อง';joinB.classList.toggle('on',joining62)
  let many=c&&c.quads.length>1;splitH.textContent=many?'แยกช่องที่รวม':'ผ่าบน-ล่าง';splitV.hidden=!!many
  note62.textContent=!l?'กดแม่แบบเพื่อวางช่องตรงที่กำลังดูอยู่ หรือลากกรอบเองบนหน้า คลิกช่องที่วางไว้แล้วเพื่อปรับต่อ':joining62?'คลิกช่องข้างกันที่จะรวม':c?'ลากเส้นแบ่งเพื่อปรับขนาด ลากจุดปลายเส้นเพื่อทำเฉียง':'คลิกช่องเพื่อเลือก • ลากเส้นแบ่งเพื่อปรับขนาด • ลากจุดปลายเส้นเพื่อทำเฉียง'}
 let still62=0
@@ -144,6 +145,14 @@ function split62(cut){change62(P=>{
 function merge62(other){change62(P=>{
  let all=walk62(P).leaves,quads=all.filter(v=>v.node.id===pick62||v.node.id===other).map(v=>v.quad),v=join62(quads);if(v.loops.length!==1){say('รวมได้เฉพาะช่องที่ติดกัน');return false}
  all.forEach(v=>{if(v.node.id===other)v.node.id=pick62});P.off=P.off.filter(v=>v!==other&&v!==pick62);P.tree=tidy62(P.tree);joining62=false;return ()=>held62(P,other).forEach(v=>v.inside.id=pick62)})}
+function ai62(){                                    // the sketch in the panel, or a new empty layer there, goes to the AI
+ let set=panelLayer();if(!set||pick62==null||g||candidate||brushEdit)return
+ if(!set.panels.cells)shape62(set.panels)
+ let key=set.panels.key,id=pick62,mine=v=>v.inside&&v.inside.set===key&&v.inside.id===id&&!v.text
+ let j=d.layers.findLastIndex(v=>mine(v)&&!v.inside.free&&v.visible&&v.alpha&&!v.locked&&!v.sourceId)
+ if(j<0){let top=d.layers.findLastIndex(mine),l=layer('ภาพในช่อง '+id);l.inside={set:key,id};j=top<0?d.layers.indexOf(set):top+1;edit(()=>{d.layers.splice(j,0,l);n=j})}
+ n=j;mode='';let empty=!bounds(L());choose(lastPen);panelAI()
+ showAI(empty?'พิมพ์บรรยายภาพแล้วกดเจนได้เลย หรือร่างลงในช่องก่อน':'ใช้ร่าง '+L().name+' • ภาพจะพอดีช่อง')}
 function drop62(){change62(P=>{
  if(P.off.includes(pick62)){P.off=P.off.filter(v=>v!==pick62);return}
  if(cells62(P).filter(c=>!c.off).length<2){say('เหลือช่องเดียวแล้ว ถ้าไม่ใช้ชุดนี้ให้ลบเลเยอร์');return false}

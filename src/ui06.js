@@ -120,8 +120,9 @@ const parts = [
   ...field('ทิศทางและท่าทาง', $('dir58'), $('action58')),
   ...field('สไตล์หมึก', chips('pack58', 2, {dark: 'Dark Ink B', base: 'P Manga'}), slider('sk', 'sv', 'ยึดตามเส้นร่าง')),
   ...field('ผลลัพธ์', chips('kind', 2, {character: 'ตัวละคร โปร่งใส', line: 'ลายเส้น โปร่งใส', full: 'ภาพเต็มฉาก', bg: 'ฉากหลัง'})),
-  ...field('พื้นที่ที่ส่งให้ AI', chips('crop57', 3, {all: 'ทั้งเลเยอร์', smart: 'ตัดขอบว่าง', manual: 'ลากกรอบ'},
-    {manual() { $('region57').click(); showAI('ลากกรอบบนผ้าใบเพื่อเลือกพื้นที่ • Esc ยกเลิก') }})),
+  ...field('พื้นที่ที่ส่งให้ AI', chips('crop57', 2, {all: 'ทั้งเลเยอร์', smart: 'ตัดขอบว่าง', manual: 'ลากกรอบ', panel: 'พอดีช่อง'},
+    {panel() { if (!panelOf(L())) return showAI('เลเยอร์นี้ไม่ได้อยู่ในช่อง • กด "ใส่ในช่อง" ที่แถบเลเยอร์ก่อน'); $('crop57').value = 'panel'; if ($('kind').value === 'character' && !$('part57').value) $('kind').value = 'full'; plan57() },
+    manual() { $('region57').click(); showAI('ลากกรอบบนผ้าใบเพื่อเลือกพื้นที่ • Esc ยกเลิก') }})),
   advanced, words]
 $('action58').style.marginTop = '5px'
 const go = el('div', {id: 'go6'}, seedRow, label('gen', 'เจนภาพ', 'Ctrl+Enter'))
@@ -135,7 +136,7 @@ const cutPane = el('div', {id: 'cut6'}, el('p', {className: 'hint6', textContent
   el('button', {className: 'big6', textContent: 'ตัดพื้นหลัง', onclick() {
     const kind = $('kind').value, crop = $('crop57').value
     $('kind').value = 'cut'
-    if (crop === 'manual') $('crop57').value = 'all'
+    if (crop === 'manual' || crop === 'panel') $('crop57').value = 'all'
     const run = generateAI()          // reads "kind" synchronously
     $('kind').value = kind
     run.finally(() => { $('crop57').value = crop; sync() })
@@ -223,12 +224,20 @@ lockAI = active => {
   $('compare').textContent = 'ดูต้นฉบับ'; before = false
   sync()
 }
+// "วาดด้วย AI" of a panel (panels.js): the AI pane for the current layer, set to fill its panel
+globalThis.panelAI = () => {
+  pickAI('gen')
+  $('crop57').value = 'panel'
+  if ($('kind').value === 'character' && !$('part57').value) $('kind').value = 'full'
+  panel.hidden = false; plan57()
+  $('promptAI').focus({preventScroll: true})
+}
 function wrap(fn, after) { return function (...a) { const out = fn.apply(this, a); after(...a); return out } }
 toggleAI = wrap(toggleAI, sync)
 setBrush = wrap(setBrush, sync)
 showAI = wrap(showAI, sync)
 plan57 = wrap(plan57, sync)
-refresh = wrap(refresh, () => { $('opacity').textContent = '\u0E04\u0E27\u0E32\u0E21\u0E17\u0E36\u0E1A ' + L().alpha + '%'; sync() })
+refresh = wrap(refresh, () => { if ($('crop57').value === 'panel' && !busyAI && !panelOf(L())) { $('crop57').value = 'all'; plan57() } $('opacity').textContent = '\u0E04\u0E27\u0E32\u0E21\u0E17\u0E36\u0E1A ' + L().alpha + '%'; sync() })
 paint = wrap(paint, () => zoomText.textContent = Math.round(z * 100) + '%')
 sync55 = wrap(sync55, () => {
   for (const [t, b] of Object.entries(toolButtons)) { b.classList.toggle('on', t === tool); b.setAttribute('aria-pressed', t === tool) }

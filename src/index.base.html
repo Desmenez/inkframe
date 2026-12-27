@@ -72,7 +72,7 @@ body>header button:hover{background:#3b4049}body>header #lib{background:#363c36;
 <div id=poseBox><label id=poseRow hidden>ยึดตามท่าหุ่น <output id=poseV></output><input id=posePower type=range min=0 max=1 step=.05 value=0></label><p class=hint6 id=poseHint></p></div>
 <div id=partBox><select id=part57 style="width:100%"><option value="">ทั้งภาพ</option><option value=hand>มือ</option><option value=arm>แขน</option><option value=head>หัว</option><option value=leg>ขา เท้า</option><option value=other>ส่วนอื่น</option></select><p class=hint6 id=partHint></p></div>
 <div id=charBox><select id=char60 style="width:100%"></select><div id=charMore hidden><canvas id=charThumb width=96 height=96></canvas><label>ความเหมือน <output id=charV></output><input id=charPower type=range min=.1 max=1.2 step=.05 value=.6></label><button id=charPart></button></div></div>
-<select id=crop57 style="width:100%"><option value=all>ทั้งเลเยอร์</option><option value=smart>Smart Crop · ลดเส้นหลง</option><option value=manual>กรอบที่เลือก</option></select><button id=region57>ลากเลือกพื้นที่เจน</button>
+<select id=crop57 style="width:100%"><option value=all>ทั้งเลเยอร์</option><option value=smart>Smart Crop · ลดเส้นหลง</option><option value=manual>กรอบที่เลือก</option><option value=panel>พอดีช่อง</option></select><button id=region57>ลากเลือกพื้นที่เจน</button>
 <details><summary>Negative Prompt / ตรวจคำสั่ง</summary><textarea id=neg57 rows=5 style="width:100%"></textarea><pre id=inspect57 style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"></pre></details>
 <select id=kind style="width:100%"><option value=character>Character · โปร่งใส</option><option value=full>Full Scene</option><option value=bg>Background</option><option value=line>Lineart · โปร่งใส</option><option value=cut>ตัดพื้นหลังเท่านั้น</option></select>
 <textarea id=promptAI rows=4 placeholder="บรรยายภาพที่ต้องการ" style="margin-top:6px;width:100%;background:#30343c;color:white;font:inherit;padding:5px;resize:vertical"></textarea>
@@ -181,6 +181,9 @@ let c=canvas(),x=ctx(c);x.drawImage(im,0,0);x.globalCompositeOperation='destinat
 function panelOf(l,all=d.layers){let at=l.inside;if(!at||at.free)return
 let has=v=>v.panels?.key===at.set;if(!all.some(has))all=d.layers
 let set=all.find(has),shape=set?.panels.cells?.[at.id];return shape&&{set,loops:shape[all.indexOf(l)>all.indexOf(set)?1:0]}}
+// The box round the panel a layer is in, in page px. The AI draws a picture of exactly this shape.
+function panelBox(l){let at=panelOf(l);if(!at)return null;let p=at.loops.flat().map(v=>world(at.set,...v)),xs=p.map(v=>v.x),ys=p.map(v=>v.y)
+return {x:Math.min(...xs),y:Math.min(...ys),r:Math.max(...xs),b:Math.max(...ys)}}
 function clipPanel(x,l,all){let at=panelOf(l,all);if(!at)return
 x.beginPath();for(let v of at.loops){v.forEach(([a,b],i)=>{let p=world(at.set,a,b);i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y)});x.closePath()}x.clip()}
 // The tiles of a turned or scaled layer meet in the middle of a px. Drawn one by one, each covers a part of that px and the layer below shows through. So they are first added up on one sheet, as large as the picture, and the sheet is drawn once.
@@ -431,7 +434,7 @@ function recipe58(z){
 if(z.recipe)return {...z.recipe,exact:true}
 let keep=getPanel58(),M='§',full=z.prompt||'',neg=z.negative||'',subject=[...$('subject57').options].some(o=>o.value===z.subject)?z.subject:'free'
 try{
-let old={...keep,part57:'',pack58:z.presetName||'base',subject57:subject,dir58:z.direction||'auto',weight58:z.directionPower??1,action58:z.action||'',mix58:z.mix??.55,ink58:z.repair?75:z.ink??75,cfg58:z.cfg??5.5,steps58:z.steps??28,ref:!!z.style&&z.stylePower>0,power:z.stylePower??keep.power}
+let old={...keep,crop57:'all',part57:'',pack58:z.presetName||'base',subject57:subject,dir58:z.direction||'auto',weight58:z.directionPower??1,action58:z.action||'',mix58:z.mix??.55,ink58:z.repair?75:z.ink??75,cfg58:z.cfg??5.5,steps58:z.steps??28,ref:!!z.style&&z.stylePower>0,power:z.stylePower??keep.power}
 for(let kind of ['character','bg','line','full'])for(let bird of ['',' bird']){
 setPanel58({...old,kind,neg57:M,promptAI:M+bird})
 let p=plan57(),[head,tail]=p.prompt.split(M+bird)
@@ -451,7 +454,7 @@ return out.map(v=>v.trim()).filter(Boolean)}
 function typed58(box,subject,sent){let low=t=>words58(t.toLowerCase()),auto=low(negative57(subject)),have=new Set(low(sent))
 return words58(box).filter(w=>{w=w.toLowerCase();let i=auto.indexOf(w);if(i>=0){auto.splice(i,1);return false}return !have.has(w)&&!!have.add(w)})}
 function negative58(l){let v=l.settings58,keep=getPanel58()
-try{setPanel58(v?{...keep,pack58:v.presetName,subject57:v.subject,dir58:v.direction,weight58:v.directionPower,action58:v.action,neg57:v.negative,part57:v.part||'',promptAI:l.prompt||''}:{...keep,part57:'',subject57:'free',dir58:'auto',neg57:keep.neg57.replace(noPeople,'')})
+try{setPanel58(v?{...keep,crop57:'all',pack58:v.presetName,subject57:v.subject,dir58:v.direction,weight58:v.directionPower,action58:v.action,neg57:v.negative,part57:v.part||'',promptAI:l.prompt||''}:{...keep,crop57:'all',part57:'',subject57:'free',dir58:'auto',neg57:keep.neg57.replace(noPeople,'')})
 let sent=plan57().negative;return v?[sent,...typed58(keep.neg57,keep.subject57,sent)].filter(Boolean).join(', '):sent}finally{setPanel58(keep)}}
 async function presetAI(){let r=await fetch('/preset');if(!r.ok)throw Error('อ่านค่าเริ่มต้นของ AI ไม่ได้ • เปิด INKFRAME ใหม่')
 let p=await r.json();if($('ref57').checked&&!p.style)throw Object.assign(Error('ไม่พบภาพอ้างอิง P11 • ปิด "ใช้ภาพอ้างอิง P11" แล้วลองใหม่'),{notice:true});return p}
@@ -463,8 +466,10 @@ let t=$('subject57').value,k=$('kind').value,ref=$('ref57').checked,stylePower=r
 let hint={animal:'animal focus, natural animal anatomy, no humans',human:'human character',object:'inanimate object focus, no humans',background:'scenery, empty environment, no humans',effect:'ink effect, no humans',free:''}[t]
 let suffix={character:'isolated subject, pure white background, no scenery',full:'detailed manga panel',bg:'background scenery, no humans',line:'black linework on white, no shading',cut:''}[k]
 // With a 3D figure the camera of the figure gives the direction, so the words must not say another one.
+// The frame is already on the page: the AI must not draw another one inside it.
+let room=$('crop57').value==='panel'&&['full','bg'].includes(k);if(room&&k==='full')suffix='detailed manga illustration'
 let turn=$('dir58').value;if(posed)$('dir58').value='auto'
-let plan=compose58(t,k,hint,suffix,$('neg57').value.trim()),{prompt,negative}=plan;$('dir58').value=turn
+let plan=compose58(t,k,hint,suffix,$('neg57').value.trim());if(room)plan.negative+=', border, picture frame, multiple panels, comic page';let {prompt,negative}=plan;$('dir58').value=turn
 $('inspect57').textContent=k==='cut'?'ตัดพื้นหลังโดยไม่เจน':'Positive\nmonochrome, manga, greyscale, black ink, high contrast, '+prompt+', masterpiece, best quality, very aesthetic\n\nNegative\n'+negative+'\n\nP11 reference '+stylePower+' · Sketch '+$('sk').value+' · Seed '+$('seedAI').value+(d?.charRef?' · Character reference '+charPower60():'')
 return {...plan,stylePower,subject:t}}
 const noPeople=', human, person, people, man, woman, boy, girl, 1girl, 1boy, human face, human hair, portrait, humanoid, anthropomorphic'
@@ -474,7 +479,7 @@ let t=$('subject57').value
 $('kind').value=({human:'character',animal:'full',background:'bg',object:'full',effect:'line',free:'full'})[t]
 $('neg57').value=negative57(t)
 if(t!=='human'||$('pack58').value==='dark')$('ref57').checked=false;$('power').disabled=!$('ref57').checked
-$('crop57').value=['animal','object'].includes(t)?'smart':'all';plan57()}
+if($('crop57').value==='panel'){if(t==='human')$('kind').value='full'}else $('crop57').value=['animal','object'].includes(t)?'smart':'all';plan57()}
 $('subject57').onchange=()=>{subject57();if(part0)part0.kind=$('kind').value;part58()}
 $('configAI').addEventListener('input',()=>{$('power').disabled=!$('ref57').checked;plan57()})
 $('configAI').addEventListener('click',()=>setTimeout(plan57,0))
@@ -602,6 +607,9 @@ if(busyAI||g||exporting)return
 let src=L(),b=bounds(src)
 if(select57)return say('ลากกรอบก่อน')
 if($('crop57').value==='manual'){if(region57?.id!==src.id)return showAI('ลากเลือกกรอบใหม่สำหรับชั้นนี้');b={...region57}}
+let room=$('crop57').value==='panel'?panelBox(src):null
+if($('crop57').value==='panel'&&!room)return showAI('เลเยอร์นี้ไม่ได้อยู่ในช่อง • กด "ใส่ในช่อง" ที่แถบเลเยอร์ก่อน')
+if(!b&&room)b={x:0,y:0,r:1,b:1} // nothing drawn yet: the words alone are enough for a panel
 if(!b)return showAI('เลเยอร์ว่าง • เลือกชั้นที่วาดไว้')
 if(!src.visible||!src.alpha)return showAI('เปิดการมองเห็นเลเยอร์ก่อน')
 let w=b.r-b.x,h=b.b-b.y,kind=$('kind').value,seed=Number($('seedAI').value)
@@ -610,24 +618,26 @@ if(w*h>40000000||Math.max(w,h)>16384)return showAI('เลเยอร์ให�
 lockAI(true);showAI('กำลังอ่าน '+src.name+'…')
 try{
 await save();if(dirty)throw Error('บันทึกงานก่อนเจนไม่สำเร็จ')
-let char=kind==='cut'?null:await charFor(src),figure=figureFor(src,b)
+let char=kind==='cut'?null:await charFor(src),figure=bounds(src)?figureFor(src,b):null
 let crop=canvas(w,h),args=[ctx(crop),w,h,1,-b.x,-b.y,[{...src,x:0,y:0,s:1,r:0,fx:1,fy:1,alpha:100,blend:'source-over'}],false,true]
 await Promise.all(render(...args));render(...args)
-if(!ctx(crop).getImageData(0,0,w,h).data.some((v,i)=>i%4===3&&v))throw Error('ไม่พบเส้นที่มองเห็น')
+let inked=c=>ctx(c).getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v),blank=false
+if(!room&&!inked(crop))throw Error('ไม่พบเส้นที่มองเห็น')
 if($('crop57').value==='smart'&&!figure){let rect=smart57(crop);if(rect){
 let {l,t,r,b:bt}=rect;w=r-l;h=bt-t;let small=canvas(w,h);ctx(small).drawImage(crop,-l,-t);crop=small;b={x:b.x+l,y:b.y+t,r:b.x+r,b:b.y+bt}}}
 // Cutting the background of a layer that is only scaled keeps its own pixels: it already looks like the screen.
-let turned=!!figure||src.r%360!==0||src.fx<0||src.fy<0||src.s!==1&&kind!=='cut',area=b,view=crop,m=matrix(src),k=1
-if(turned){for(;;){b=docBox(src,area,k);if(figure){let q=Pose3D.docBounds(figure.scene);b={x:Math.min(b.x,Math.floor(q.x/k)),y:Math.min(b.y,Math.floor(q.y/k)),r:Math.max(b.r,Math.ceil(q.r/k)),b:Math.max(b.b,Math.ceil(q.b/k))}}
+let turned=!!room||!!figure||src.r%360!==0||src.fx<0||src.fy<0||src.s!==1&&kind!=='cut',area=b,view=crop,m=matrix(src),k=1
+if(turned){for(;;){b=room?{x:Math.floor(room.x/k),y:Math.floor(room.y/k),r:Math.ceil(room.r/k),b:Math.ceil(room.b/k)}:docBox(src,area,k);if(figure&&!room){let q=Pose3D.docBounds(figure.scene);b={x:Math.min(b.x,Math.floor(q.x/k)),y:Math.min(b.y,Math.floor(q.y/k)),r:Math.max(b.r,Math.ceil(q.r/k)),b:Math.max(b.b,Math.ceil(q.b/k))}}
 w=b.r-b.x;h=b.b-b.y;let over=Math.max(Math.sqrt(w*h/40000000),Math.max(w,h)/16384);if(over<=1)break;k=Math.ceil(k*over*T)/T}
 // Too large on the page: prepare and store fewer px. From here on "document" px are k page px; the scale of the result makes up for it.
 // k is a multiple of 1/T: tile edges stay on whole page px, so no fine lines show between tiles in an export.
 if(k>1)m=new DOMMatrix().scale(1/k).multiply(m)
-view=canvas(w,h);let x=ctx(view);x.translate(-b.x,-b.y);x.transform(m.a,m.b,m.c,m.d,m.e,m.f);x.drawImage(crop,area.x,area.y)}
+view=canvas(w,h);let x=ctx(view);x.translate(-b.x,-b.y);if(room){x.scale(1/k,1/k);clipPanel(x,src);x.scale(k,k)}x.transform(m.a,m.b,m.c,m.d,m.e,m.f);x.drawImage(crop,area.x,area.y)}
 let result=view.toDataURL(),prompt=$('promptAI').value.trim(),strength=+$('sk').value,stylePower=+$('power').value,historyId
+if(room&&!figure&&!inked(view)){blank=true;strength=0;if(!prompt)throw Error('ช่องนี้ยังว่าง • พิมพ์บรรยายภาพ หรือร่างในช่องก่อน')}
 if(kind!=='cut'){
-let ratio=Math.max(.5,Math.min(2,w/h)),W=Math.round(Math.sqrt(921600*ratio)/64)*64,H=Math.round(Math.sqrt(921600/ratio)/64)*64,s=Math.min(W/w,H/h)*.94,dx=(W-w*s)/2,dy=(H-h*s)/2
-let input=canvas(W,H),x=ctx(input);x.fillStyle='white';x.fillRect(0,0,W,H);if(turned){x.setTransform(s,0,0,s,dx-b.x*s,dy-b.y*s);x.transform(m.a,m.b,m.c,m.d,m.e,m.f);x.drawImage(crop,area.x,area.y)}else x.drawImage(crop,dx,dy,w*s,h*s)
+let ratio=Math.max(.5,Math.min(2,w/h)),W=Math.round(Math.sqrt(921600*ratio)/64)*64,H=Math.round(Math.sqrt(921600/ratio)/64)*64,s=Math.min(W/w,H/h)*(room?1:.94),dx=(W-w*s)/2,dy=(H-h*s)/2
+let input=canvas(W,H),x=ctx(input);x.fillStyle='white';x.fillRect(0,0,W,H);if(room)x.drawImage(view,dx,dy,w*s,h*s);else if(turned){x.setTransform(s,0,0,s,dx-b.x*s,dy-b.y*s);x.transform(m.a,m.b,m.c,m.d,m.e,m.f);x.drawImage(crop,area.x,area.y)}else x.drawImage(crop,dx,dy,w*s,h*s)
 // The sword is drawn only on the picture for the AI, never on the layer.
 let posed=null;if(figure){let f={rect:{x:b.x*k,y:b.y*k},s:s/k,dx,dy};x.setTransform(1,0,0,1,0,0);x.strokeStyle='black';x.lineCap='round'
 for(let l of Pose3D.weaponLines(figure.scene,f)){x.lineWidth=l.width;x.beginPath();x.moveTo(...l.a);x.lineTo(...l.b);x.stroke()}
@@ -635,7 +645,7 @@ posed={pose:figure.power,points:Pose3D.toOpenPose(figure.scene,f),scene3d:figure
 let preset=await presetAI()
 let plan=plan57(!!figure);stylePower=plan.stylePower
 let opts={...options58(preset,input.toDataURL(),seed,strength,plan),...char,...posed,recipe:{prompt,kind,settings58:settingsAI()}}
-showAI('กำลังเจน '+src.name+' • Seed '+seed)
+showAI('กำลังเจน '+src.name+(blank?' จากคำบรรยาย':'')+' • Seed '+seed)
 let z=await (await post('/generate',opts)).json();historyId=z.id
 let im=new Image();im.src=z.art;await im.decode()
 let c=canvas(w,h);ctx(c).drawImage(im,dx,dy,w*s,h*s,0,0,w,h)
