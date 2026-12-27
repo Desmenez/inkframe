@@ -1,0 +1,12 @@
+/* The 3D figure panel: covers the whole work area between the top bar and the status line. */
+#figurePanel6{position:fixed;left:0;right:0;top:50px;bottom:28px;z-index:5;display:flex;flex-direction:column;background:var(--bg)}
+#figureBar6{flex:none;display:flex;align-items:center;gap:6px;height:44px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+#figureBar6 b{letter-spacing:0;font-size:15px}
+#figureBar6 span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)}
+body.u6 #figureBar6 button{height:32px;padding:0 12px;white-space:nowrap}
+#figureBar6 button:disabled{opacity:.4}
+#figureRoom6{flex:1;min-height:0}
+#figureWhy6{max-width:560px;margin:12vh auto 0;padding:18px 22px;font-size:15px;line-height:1.6;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+body.figure6>header>[inert]{opacity:.35}
+body.u6>header #figure3d.on{background:var(--draw);color:#17190f}
+#list .tag6{flex:none;margin-left:auto;padding:1px 6px;border:1px solid var(--line);border-radius:9px;color:var(--dim);font:11px 'Segoe UI','Leelawadee UI',Tahoma,sans-serif}

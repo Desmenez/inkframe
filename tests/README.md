@@ -16,6 +16,14 @@ E:\INKFRAME-Studio\Engine\.venv\Scripts\python.exe -B E:\INKFRAME-Studio\Dev\tes
 | `--write-baseline` | บันทึกผลปัจจุบันเป็นฐานใหม่ ใช้หลังรวมงานที่แก้แล้วเท่านั้น |
 | `--write-golden` | บันทึก graph ComfyUI ใหม่ ใช้เมื่อตั้งใจเปลี่ยน graph เท่านั้น |
 
+### แผงหุ่น 3D
+
+```powershell
+E:\INKFRAME-Studio\Engine\.venv\Scripts\python.exe -B E:\INKFRAME-Studio\Dev\tests\figure_panel.py
+```
+
+23 ข้อ แบ่งรัน 4 เบราว์เซอร์พร้อมกัน ใช้เมาส์และคีย์บอร์ดจริง บันทึกแล้วเปิดใหม่ผ่านเซิร์ฟเวอร์ใน `Workspace` ชั่วคราว ตัวเลือก: `--source`, `--only <คำ>`, `--shots <โฟลเดอร์>` และ `--breaks` (ทำโค้ดพัง 45 จุดในสำเนาเพื่อตรวจตัวทดสอบ) `run.py` ไม่ได้เรียกชุดนี้ให้
+
 ## อ่านผล
 
 | คำ | ความหมาย |
@@ -54,6 +62,7 @@ Exit code เป็น 0 เมื่อไม่มีปัญหาใหม�
 ## ไฟล์
 
 - `run.py` ตัวรันและสรุปผล
+- `figure_panel.py` ทดสอบแผงหุ่น 3D
 - `box.py` สร้างสำเนาและ GPU จำลอง
 - `browser_tests.js` ทดสอบในหน้าเว็บ
 - `server_tests.py` ทดสอบเซิร์ฟเวอร์

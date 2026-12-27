@@ -122,4 +122,5 @@ body.u6 #basics label,body.u6 #dynamics label{margin-top:2px}
 body.u6 #configAI>.h6:first-child{margin-top:14px}
 #preset6{border-top:1px solid var(--line);margin-top:8px;padding:10px 0}
 #maskPanel .hint6,#cut6 .hint6{margin:12px 0}body.u6 #properties #tip54{margin:0 0 7px}#panelAI label input#editSeed{width:118px!important}
-#charMore:not([hidden]){display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;margin-top:6px}#charThumb{width:64px;height:64px;border-radius:5px;background:#fff}#charBox+.hint6{margin:6px 0 0}
+#charMore:not([hidden]){display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;margin-top:6px}#charThumb{width:64px;height:64px;border-radius:5px;background:#fff}#poseHint,#charBox+.hint6{margin:6px 0 0}
+#poseRow[hidden]{display:none!important}
