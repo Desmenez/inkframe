@@ -6,7 +6,7 @@ using System.Net;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
-[assembly:System.Reflection.AssemblyVersion("0.5.9.0")][assembly:System.Reflection.AssemblyFileVersion("0.5.9.0")]
+[assembly:System.Reflection.AssemblyVersion("0.5.10.0")][assembly:System.Reflection.AssemblyFileVersion("0.5.10.0")]
 [assembly:System.Reflection.AssemblyProduct("INKFRAME Studio")]
 class Ink {
  const string root=@"E:\INKFRAME-Studio\Dev", url="http://127.0.0.1:18784/";
@@ -39,7 +39,7 @@ class Ink {
  if(test){for(int i=0;i<100;i++){if(Ready("status","NVIDIA"))return 0;Thread.Sleep(500);}return 3;}
  using(var tray=new NotifyIcon()){
  tray.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
- tray.Text="INKFRAME 0.5.9 • Double-click to open";
+ tray.Text="INKFRAME 0.5.10 • Double-click to open";
  var menu=new ContextMenuStrip();
  menu.Items.Add("เปิด INKFRAME",null,(s,e)=>Open());
  menu.Items.Add("ปิด INKFRAME และ AI",null,(s,e)=>Application.Exit());
