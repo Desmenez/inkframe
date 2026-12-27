@@ -26,9 +26,12 @@ dialog{width:min(420px,94vw);background:var(--panel);color:inherit;border:1px so
 dialog h2{margin:0 0 14px;font-size:18px}dialog label{display:block;margin-bottom:12px;color:var(--dim)}dialog label input{display:block;width:100%;margin-top:4px;color:#eceef2}
 #size{display:grid;grid-template-columns:1fr 1fr;gap:12px}#picks{max-height:46vh;overflow:auto;margin-bottom:10px}dialog label.tick{display:flex;align-items:center;gap:10px;margin:0;padding:7px 2px;color:#eceef2;cursor:pointer}dialog label.tick input{display:inline;width:auto;margin:0;accent-color:var(--draw)}#every{border-bottom:1px solid var(--line)}#pack p{min-height:21px;margin:0 0 10px;color:var(--dim)}#pack p.bad{color:#ffd38a}dialog select{display:block;width:100%;margin-top:4px;font:inherit;color:#eceef2;background:var(--up);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
 .row+.row{margin-top:5px}.row+.row button{flex:1}
+#safe.warn{color:#ffd38a;border-color:#ffd38a}#keep{width:min(620px,94vw)}#keep h3{margin:20px 0 8px;font-size:15px}#keep p{margin:0 0 10px;overflow-wrap:anywhere}#keep p.bad,#told{color:#ffd38a}#keep p small{display:block;color:var(--dim)}
+#folders,#eps{max-height:38vh;overflow:auto;margin:8px 0 12px;border:1px solid var(--line);border-radius:6px}#folders button{display:block;width:100%;text-align:left;border-width:0 0 1px;border-radius:0;background:none}#folders button:hover{background:var(--up)}
+#eps div{display:flex;align-items:center;gap:10px;padding:7px 10px;border-bottom:1px solid var(--line)}#eps img,#eps i{width:34px;height:44px;object-fit:cover;object-position:top;border-radius:3px;background:#fff}#eps span{flex:1}#eps small{display:block;color:var(--dim)}
 dialog menu{display:flex;justify-content:flex-end;gap:8px;margin:6px 0 0;padding:0}
 </style>
-<header><b>INK<em>FRAME</em></b><span id=note role=status></span></header>
+<header><b>INK<em>FRAME</em></b><span id=note role=status></span><button id=safe hidden></button></header>
 <main hidden>
 <div id=top><button id=back>‹ ทุกเรื่อง</button><h1 id=head>เรื่องของฉัน</h1><input id=title maxlength=120 aria-label="ชื่อเรื่อง" title="กดเพื่อเปลี่ยนชื่อเรื่อง"><button id=zip>ส่งออก ZIP</button><button id=add class=main></button></div>
 <button id=go></button>
@@ -42,6 +45,11 @@ dialog menu{display:flex;justify-content:flex-end;gap:8px;margin:6px 0 0;padding
 <menu><button type=button id=halt>ยกเลิก</button><button class=main id=run>ส่งออก</button></menu></form></dialog>
 <dialog id=shift><form><h2></h2><label>ย้ายไปเรื่อง<select id=to></select></label>
 <menu><button type=button id=stay>ยกเลิก</button><button class=main>ย้าย</button></menu></form></dialog>
+<dialog id=keep><h2>สำรองงาน</h2><p id=state></p>
+<div class=row id=doing><button id=now class=main>สำรองตอนนี้</button><button id=other>เปลี่ยนที่เก็บ</button></div>
+<div id=pick hidden><p id=path></p><div id=folders></div><div class=row><button id=use class=main>เก็บที่นี่</button><button id=nope>ยกเลิก</button></div></div>
+<div id=past hidden><h3>เอางานกลับมา</h3><label>สำเนาเมื่อ<select id=copies></select></label><div id=eps></div><button id=whole title="เติมเฉพาะตอน คลังภาพ แปรง และประวัติ AI ที่ไม่มีในเครื่องตอนนี้ งานที่มีอยู่ไม่ถูกทับ">เอาทุกอย่างที่หายกลับมา</button></div>
+<p id=told role=status></p><menu><button id=shut>ปิด</button></menu></dialog>
 <script>
 // First page: stories > episodes (#<story id>) > the canvas (/ep/<id>).
 if(localStorage.getItem('send05'))location.replace('/ep/'+(localStorage.getItem('episode62')||'1')) // a picture sent from the AI page goes into the last episode
@@ -160,6 +168,51 @@ $('pack').querySelector('form').onsubmit=async e=>{e.preventDefault();if(packing
  try{let count=await exportAll(s,list,all);if(count){$('pack').close();note('ส่งออกแล้ว '+list.length+' ตอน • '+count+' ภาพ')}}
  catch(e){$('step').className='bad';$('step').textContent=e.message}
  finally{packing=false;for(let t of [$('all'),...ticks()])t.disabled=false;ticked()}}
+
+/* ---------- backup ---------- */
+let kept,where
+const backupErrors={nodir:'ยังไม่ได้เลือกที่เก็บ',gone:'ไม่พบที่เก็บสำรอง เสียบไดรฟ์หรือเลือกที่ใหม่',full:'ไดรฟ์ที่เก็บเต็ม',disk:'เขียนหรืออ่านที่เก็บสำรองไม่ได้',locked:'ไฟล์งานถูกโปรแกรมอื่นใช้อยู่ จะลองใหม่เอง',inside:'เลือกที่อื่น ห้ามเก็บในโฟลเดอร์ของ INKFRAME เอง',write:'เขียนลงโฟลเดอร์นี้ไม่ได้ เลือกที่อื่น',folder:'เปิดโฟลเดอร์นี้ไม่ได้',spoiled:'สำเนานี้เสีย เลือกเวลาอื่น'}
+const stamp=t=>new Date(t).toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+const copyTime=k=>stamp(k.replace(/(....)(..)(..)-(..)(..)(..)/,'$1-$2-$3T$4:$5:$6'))
+async function ask4(data){let r
+ try{r=await fetch('/backup',data&&{method:'POST',body:JSON.stringify(data)})}catch{throw Error('ติดต่อโปรแกรมไม่ได้ เปิด INKFRAME ใหม่')}
+ if(!r.ok)throw Error(backupErrors[r.statusText]||'ทำไม่สำเร็จ ลองใหม่อีกครั้ง');return r.json()}
+async function keepState(data){kept=await ask4(data)
+ let b=$('safe'),p=$('state'),bad=kept.error&&backupErrors[kept.error]||kept.error&&'สำรองไม่สำเร็จ'
+ b.hidden=false;b.className=!kept.dir||bad?'warn':'';b.textContent=!kept.dir?'ยังไม่ได้ตั้งสำรองงาน':bad?'สำรองงานไม่ได้':kept.last?'สำรองล่าสุด '+stamp(kept.last*1000):'สำรองงาน'
+ p.className=bad?'bad':''
+ p.replaceChildren(...(kept.dir?[bad||(kept.last?'สำรองล่าสุด '+stamp(kept.last*1000):'ยังไม่ได้สำรอง'),
+  make('small',{textContent:'เก็บที่ '+kept.dir+' • ตรวจทุก 10 นาทีขณะเปิดโปรแกรม'}),
+  ...(bad&&kept.last?[make('small',{textContent:'ครั้งสุดท้ายที่สำเร็จ '+stamp(kept.last*1000)})]:[]),
+  ...(kept.same?[make('small',{textContent:'ที่เก็บอยู่บนดิสก์ลูกเดียวกับงาน ถ้าดิสก์เสียจะหายทั้งคู่ ควรเลือกดิสก์อื่น'})]:[]),
+  ...(kept.bad?[make('small',{textContent:'มี '+kept.bad+' ไฟล์ที่อ่านไม่ได้ จึงไม่อยู่ในสำเนา'})]:[])]:['เลือกที่เก็บครั้งเดียว แล้วโปรแกรมจะสำรองให้เอง']))}
+async function doing(text,job){ // one thing at a time; the buttons wait
+ let all=[...$('keep').querySelectorAll('button:not(#shut),select')].filter(b=>!b.disabled);for(let b of all)b.disabled=true;$('told').textContent=text
+ try{$('told').textContent=await job()||''}catch(e){console.error(e);$('told').textContent=e.message}finally{for(let b of all)b.disabled=false}}
+async function browse(dir){let r=await ask4({action:'look',dir});where=r.dir
+ $('pick').hidden=false;$('doing').hidden=$('past').hidden=true;$('use').hidden=!r.dir;$('nope').hidden=!kept.dir
+ $('path').replaceChildren(r.dir||'เลือกไดรฟ์ ควรเป็นคนละดิสก์กับงาน',...(r.same?[make('small',{textContent:'ดิสก์ลูกเดียวกับงาน ถ้าดิสก์เสียจะหายทั้งคู่'})]:[]))
+ const line=(text,to)=>make('button',{textContent:text,onclick:()=>doing('',()=>browse(to))})
+ $('folders').replaceChildren(...(r.drives?r.drives.map(v=>line(v.path+' '+v.name+' • ว่าง '+Math.floor(v.free/2**30).toLocaleString()+' GB'+(v.same?' • ดิสก์ลูกเดียวกับงาน':''),v.path)):[line('‹ ย้อนกลับ',r.up),...r.names.map(n=>line('📁 '+n,r.dir.replace(/\\?$/,'\\')+n))]))}
+async function copies(){$('pick').hidden=true;$('doing').hidden=false;$('past').hidden=true
+ let list=await ask4({action:'list'});if(!list.length)return
+ $('copies').replaceChildren(...list.map(k=>new Option(copyTime(k),k)));$('past').hidden=false;await inside()}
+async function inside(){$('eps').replaceChildren();$('whole').hidden=true
+ let copy=$('copies').value,s=await ask4({action:'open',copy}),tail=' (สำรอง '+copyTime(copy)+')';$('whole').hidden=false
+ $('eps').replaceChildren(...s.items.map(v=>make('div',{},v.thumb?make('img',{src:v.thumb,alt:''}):make('i'),make('span',{textContent:v.name},make('small',{textContent:(s.stories.find(q=>q.id===v.story)?.name||'')+' • '+when(v.saved)})),
+  make('button',{textContent:'เอากลับมา',title:'เพิ่มเป็นตอนใหม่ ไม่ทับตอนปัจจุบัน',onclick:()=>doing('กำลังเอากลับมา…',async()=>{
+   db=await ask4({action:'restore',copy,id:v.id,tail});if(location.hash.slice(1)!==db.story)location.hash=db.story;draw()
+   return 'เพิ่ม "'+v.name+tail+'" แล้ว ตอนเดิมไม่ถูกแก้'+(db.lost?' • ภาพหาย '+db.lost+' ชิ้น':'')})}))))}
+$('safe').onclick=()=>{$('told').textContent='';$('pick').hidden=$('past').hidden=true;$('keep').showModal();doing('',async()=>{await keepState();return kept.dir?copies():browse('')})}
+$('now').onclick=()=>doing('กำลังสำรอง…',async()=>{try{await keepState({action:'now'})}catch(e){await keepState();throw e}await copies();return 'สำรองแล้ว'})
+$('other').onclick=()=>doing('',()=>browse(''));$('nope').onclick=()=>doing('',copies);$('shut').onclick=()=>$('keep').close()
+$('use').onclick=()=>doing('กำลังสำรองครั้งแรก…',async()=>{await keepState({action:'set',dir:where});$('pick').hidden=true;$('doing').hidden=false
+ try{await keepState({action:'now'})}catch(e){await keepState();throw e}await copies();return kept.last?'ตั้งแล้ว จากนี้โปรแกรมสำรองให้เอง':''})
+$('copies').onchange=()=>doing('',inside)
+$('whole').onclick=()=>doing('กำลังเอากลับมา…',async()=>{db=await ask4({action:'restore',copy:$('copies').value,tail:' (สำรอง)'});draw()
+ return (db.restored||db.extra?'เอากลับมาแล้ว '+db.restored+' ตอน และไฟล์อื่น '+db.extra+' รายการ':'ไม่มีอะไรหาย ทุกอย่างอยู่ครบ')+(db.failed?' • เปิดไม่ได้ '+db.failed+' ตอน':'')+(db.lost?' • ภาพหาย '+db.lost+' ชิ้น':'')})
+const watchBackup=()=>{if(!document.hidden&&!$('keep').open)keepState().catch(()=>{$('safe').hidden=true})}
+watchBackup();setInterval(watchBackup,60000)
 window.onhashchange=()=>{if(db){note('');draw();scrollTo(0,0)}}
 window.addEventListener('pageshow',e=>{if(e.persisted)act()})
 act()

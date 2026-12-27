@@ -402,6 +402,8 @@ def copy_episode(ep,home):
     # character must not be taken for those of the first episode.
     data,_=open_doc(ep)
     if not data:raise ValueError('missing')
+    return fresh(data,home)
+def fresh(data,home):
     for k in ('writer','seq'):data.pop(k,None)
     data.update(revision=1,story=home)
     text=json.dumps(data,ensure_ascii=False)
@@ -424,6 +426,14 @@ def move_story(s,item,to):
     item['story']=to
     s['items'].remove(item)
     s['items'].append(item)
+def write_story(s):
+    tmp=storyfile.with_suffix('.tmp')
+    tmp.write_text(json.dumps(s,ensure_ascii=False),encoding='utf8')
+    if storyfile.exists():
+        spare=storyfile.with_suffix('.bak.tmp')
+        spare.write_bytes(read_doc(storyfile))
+        spare.replace(storyfile.with_suffix('.bak'))
+    tmp.replace(storyfile)
 def change_story(p):
     with gate:
         s=read_story()
@@ -483,13 +493,7 @@ def change_story(p):
             tmp.replace(path)
             items.append(dict(id=more['added'],story=p['story'],name=name or EPISODE_NAME.strip(),w=p['w'],h=p['h']))
         else:raise ValueError('action')
-        tmp=storyfile.with_suffix('.tmp')
-        tmp.write_text(json.dumps(s,ensure_ascii=False),encoding='utf8')
-        if storyfile.exists():
-            spare=storyfile.with_suffix('.bak.tmp')
-            spare.write_bytes(read_doc(storyfile))
-            spare.replace(storyfile.with_suffix('.bak'))
-        tmp.replace(storyfile)
+        write_story(s)
         return show_story(s,**more)
 def slices(data):
     buf=io.BytesIO()
@@ -565,6 +569,316 @@ def preset():
         return out
 
 
+# ---------- backup ----------
+# <chosen folder>/INKFRAME-Backup: 'pictures' (the pictures of all episodes, by content, never deleted), 'files' (every
+# other file, named by its sha256) and 'copies/<time>.json' (which files belong to that time). A copy is written last,
+# so an unfinished one never shows. Restoring only adds: nothing that is here now is replaced.
+from pathlib import PurePosixPath
+keepfile=root/'backup058.json'
+try:conf=json.loads(keepfile.read_bytes())
+except (OSError,ValueError):conf={}
+keepstate=dict(error='',bad=0)
+saving=threading.Lock() # one backup or restore at a time; always taken before 'gate'
+marks={}                # file -> (size and time, sha256) of the last backup, so unchanged files are not read again
+sha=lambda raw:hashlib.sha256(raw).hexdigest()
+def put(path,raw):
+    tmp=path.with_name(path.name+'.tmp')
+    with open(tmp,'wb') as f:
+        f.write(raw)
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(path)
+def set_conf(**new):
+    conf.update(new)
+    put(keepfile,json.dumps(conf,ensure_ascii=False).encode())
+def place():
+    # Never made again here: another disk can have the same drive letter.
+    if not conf.get('dir'):raise ValueError('nodir')
+    base=Path(conf['dir'])
+    if not all((base/k).is_dir() for k in ('pictures','files','copies')):raise ValueError('gone')
+    return base
+def stamps(base):
+    return sorted((e.name[:-5] for e in os.scandir(base/'copies') if re.fullmatch('\\d{8}-\\d{6}\\.json',e.name)),reverse=True)
+def read_copy(base,k):
+    if not re.fullmatch('\\d{8}-\\d{6}',k):raise ValueError('copy')
+    try:return json.loads((base/'copies'/(k+'.json')).read_bytes())['files']
+    except (ValueError,KeyError,TypeError) as e:raise ValueError('spoiled') from e
+def piece(base,files,rel):
+    raw=(base/'files'/files[rel]).read_bytes()
+    if sha(raw)!=files[rel]:raise ValueError('spoiled')
+    return raw
+def read_library(path):
+    # Copied by SQLite itself, so a picture that is being added cannot spoil the copy.
+    tmp=root/'library'/'backup.tmp'
+    try:
+        with closing(sqlite3.connect(path,timeout=30)) as a,closing(sqlite3.connect(tmp)) as b:a.backup(b)
+        return tmp.read_bytes()
+    finally:tmp.unlink(missing_ok=True)
+def make_copy():
+    base=place()
+    have={e.name for e in os.scandir(base/'files')}
+    files,bad={},0
+    def read(rel,path):
+        nonlocal bad
+        try:
+            info=path.stat()
+            mark=(info.st_size,info.st_mtime_ns)
+            if rel in marks and marks[rel][0]==mark and marks[rel][1] in have:files[rel]=marks[rel][1]
+            else:return rel,mark,read_library(path) if path==library else read_doc(path)
+        except FileNotFoundError:pass
+        except (OSError,sqlite3.Error) as e: # one file that cannot be read must not stop the rest
+            bad+=1
+            print('backup: cannot read',path.name,repr(e)[:200],file=sys.stderr)
+    def keep(got):
+        if not got:return
+        rel,mark,raw=got
+        k=sha(raw)
+        if k not in have:
+            put(base/'files'/k,raw)
+            have.add(k)
+        files[rel]=k
+        if mark:marks[rel]=(mark,k)
+    kinds=('.inkframe','.bak','.json','.sqlite3')
+    with gate: # only reading here: a slow backup disk must not hold up saving
+        if not any(p.stat().st_size for p in folder.glob('*.inkframe')):return False # nothing drawn yet
+        got=[read('project/'+p.name,p) for p in sorted(folder.iterdir()) if p.suffix in kinds]
+        got.append(('index',None,show_story(read_story())))
+    for g in got:keep(g)
+    del got
+    for name,where in (('library',root/'library'),('history',history)):
+        for p in sorted(where.iterdir()) if where.is_dir() else ():
+            if p.suffix in kinds:keep(read(name+'/'+p.name,p))
+    keep(read('old/'+project.name,project))
+    pics={e.name:e.stat().st_size for e in os.scandir(base/'pictures')}
+    for e in os.scandir(folder):
+        if not re.fullmatch('[a-f0-9]{64}\\.png',e.name) or pics.get(e.name)==e.stat().st_size:continue
+        try:raw=read_doc(Path(e.path))
+        except OSError:raw=b''
+        if sha(raw)==e.name[:64]:put(base/'pictures'/e.name,raw)
+        elif e.name not in pics:bad+=1 # damaged here; a good one in the backup stays
+    keepstate['bad']=bad
+    last=stamps(base)
+    try:same=bool(last) and read_copy(base,last[0])==files
+    except ValueError:same=False
+    if not same:
+        put(base/'copies'/f'{datetime.datetime.now():%Y%m%d-%H%M%S}.json',json.dumps(dict(files=files)).encode())
+        try:thin(base)
+        except (OSError,ValueError) as e:print('backup: cannot thin',repr(e)[:200],file=sys.stderr)
+    return True
+def thin(base):
+    # Keeps the newest 24 copies, one a day for 30 days and one a month for ever.
+    names=stamps(base)
+    stay=set(names[:24])
+    for size,count in ((8,30),(6,None)):
+        first={}
+        for k in names:first.setdefault(k[:size],k)
+        stay|=set(list(first.values())[:count])
+    if len(stay)==len(names):return
+    used={v for k in stay for v in read_copy(base,k).values()} # raises when one cannot be read: then nothing is deleted
+    for k in names:
+        if k not in stay:(base/'copies'/(k+'.json')).unlink()
+    for e in os.scandir(base/'files'):
+        if re.fullmatch('[a-f0-9]{64}',e.name) and e.name not in used and e.stat().st_mtime<time.time()-86400:os.unlink(e.path)
+def disk_error(e):
+    if isinstance(e,ValueError):return e
+    if getattr(e,'winerror',None) in (39,112) or getattr(e,'errno',None)==28:return ValueError('full')
+    try:place()
+    except (OSError,ValueError):return ValueError('gone')
+    return ValueError('disk')
+def backup():
+    with saving:
+        try:
+            if make_copy():set_conf(last=time.time())
+            keepstate['error']=''
+        except (OSError,ValueError) as e:
+            print('backup failed',repr(e)[:300],file=sys.stderr)
+            keepstate['error']=str(disk_error(e))
+            raise ValueError(keepstate['error']) from e
+def keep_going():
+    time.sleep(30)
+    while True:
+        try:
+            if conf.get('dir'):backup()
+        except Exception as e:print('backup',repr(e)[:300],file=sys.stderr) # shown on the first page; tried again later
+        time.sleep(600)
+def bring(base,ids):
+    # Puts back pictures that are missing or damaged here. Returns those the backup does not have either.
+    lost=[]
+    for k in sorted(ids):
+        if not re.fullmatch('[a-f0-9]{64}',k):raise ValueError('spoiled')
+        if not broken(k):continue
+        try:raw=(base/'pictures'/(k+'.png')).read_bytes()
+        except FileNotFoundError:raw=b''
+        if sha(raw)==k:put(folder/(k+'.png'),raw)
+        else:lost.append(k)
+    return lost
+def restore(p):
+    # With 'id': that episode, as a new one next to the present one. Without: everything that is missing here.
+    with saving:
+        base=place()
+        files=read_copy(base,p['copy'])
+        index=json.loads(piece(base,files,'index'))
+        whole=not p.get('id')
+        ready,failed,lost=[],0,0
+        for i in index['items']:
+            if not whole and i['id']!=p['id']:continue
+            rels=['project/'+episode(i['id']).with_suffix(k).name for k in ('.inkframe','.bak')]
+            if not any(k in files for k in rels):continue
+            if whole:
+                try:
+                    with gate:
+                        if open_doc(i['id'])[0]:continue
+                except ValueError as e:
+                    if str(e)=='locked':raise
+            data=None
+            for rel in rels:
+                try:
+                    data=json.loads(piece(base,files,rel))
+                    ids=tile_ids(data)
+                    break
+                except (OSError,ValueError,KeyError,TypeError,AttributeError):data=None
+            if not data:
+                failed+=1
+                continue
+            gone=bring(base,ids)
+            lost+=len(gone)
+            if gone:data['lost']=sorted({*data.get('lost',[]),*gone})
+            ready.append((i,data))
+        if not whole and not ready:raise ValueError('spoiled')
+        refs={d.get('charRef') for _,d in ready}
+        chars=[c for c in index['chars'] if whole or c['id'] in refs]
+        for c in chars:bring(base,{t['id'] for part in ('tiles','mask') for t in c[part].values()})
+        more=dict(restored=len(ready),failed=failed,lost=lost,extra=0)
+        with gate:
+            s=read_story()
+            for i,data in ready:
+                home=i['story']
+                then=next((v for v in index['stories'] if v['id']==home),dict(id=home,name=STORY_NAME+'1'))
+                book=next((v for v in s['stories'] if v['id']==home),None)
+                if not book:s['stories'].append(dict(then))
+                elif not any(v['story']==home and episode(v['id']).exists() for v in s['items']):book.update(then)
+                if not whole:next(v for v in s['stories'] if v['id']==home).pop('trash',None)
+                item={k:v for k,v in i.items() if k!='saved'}
+                at=next((k for k,v in enumerate(s['items']) if v['id']==i['id']),None)
+                if whole and not episode(i['id']).exists():
+                    for k in ('writer','seq'):data.pop(k,None)
+                    text=json.dumps(data,ensure_ascii=False)
+                    if at is None:s['items'].append(item)
+                    else:s['items'][at]=item
+                else:
+                    text=fresh(data,home)
+                    item.update(id=uuid.uuid4().hex[:12],name=(i['name'][:80]+str(p.get('tail') or ''))[:120])
+                    item.pop('trash',None)
+                    # Next to the present one, but only while that is still in the same story.
+                    s['items'].insert(at+1 if at is not None and s['items'][at]['story']==home else len(s['items']),item)
+                    more['story']=home
+                put(episode(item['id']),text.encode())
+            for c in chars:
+                if any(v['id']==c['id'] for v in s['chars']):continue
+                if not whole:c['also']=sorted({*c.get('also',[]),*(i['story'] for i,_ in ready)})
+                s['chars'].append(c)
+            write_story(s)
+        if whole:more['extra']=restore_rest(base,files)
+        return show_story(s,**more)
+def restore_rest(base,files):
+    # Library, brushes, AI history and the old project: only what does not exist here.
+    count=0
+    for rel in files:
+        where,name=PurePosixPath(rel).parent.name,PurePosixPath(rel).name
+        home=dict(library=root/'library',history=history,old=root).get(where)
+        if not home or not re.fullmatch('[\\w-]+\\.json',name) or (home/name).exists():continue
+        home.mkdir(exist_ok=True)
+        put(home/name,piece(base,files,rel))
+        count+=1
+    if 'library/'+library.name in files:
+        assets() # makes the table on a new computer
+        tmp=root/'library'/'restore.tmp'
+        try:
+            put(tmp,piece(base,files,'library/'+library.name))
+            with closing(sqlite3.connect(tmp)) as old,closing(sqlite3.connect(library,timeout=30)) as db,db:
+                if old.execute("SELECT 1 FROM sqlite_master WHERE name='items'").fetchone():
+                    for row in old.execute('SELECT id,meta,thumb,image FROM items ORDER BY rowid'):
+                        count+=db.execute('INSERT OR IGNORE INTO items VALUES(?,?,?,?)',row).rowcount
+        finally:tmp.unlink(missing_ok=True)
+    return count
+def drives():
+    import ctypes
+    k=ctypes.windll.kernel32
+    out=[]
+    for n in range(26):
+        d=chr(65+n)+':\\'
+        if not k.GetLogicalDrives()>>n&1 or k.GetDriveTypeW(d) not in (2,3,4):continue
+        label=ctypes.create_unicode_buffer(261)
+        try:free=shutil.disk_usage(d).free
+        except OSError:continue # an empty card reader
+        k.GetVolumeInformationW(d,label,261,None,None,None,None,0)
+        out.append(dict(path=d,name=label.value,free=free,same=same_drive(d)))
+    return out
+def disk_number(drive):
+    # Two letters can be parts of one disk, which would lose both. None: a network or cloud drive.
+    import ctypes
+    from ctypes import wintypes as w
+    k=ctypes.WinDLL('kernel32')
+    k.CreateFileW.restype=w.HANDLE
+    k.CreateFileW.argtypes=[w.LPCWSTR,w.DWORD,w.DWORD,w.LPVOID,w.DWORD,w.DWORD,w.HANDLE]
+    k.DeviceIoControl.argtypes=[w.HANDLE,w.DWORD,w.LPVOID,w.DWORD,w.LPVOID,w.DWORD,ctypes.POINTER(w.DWORD),w.LPVOID]
+    k.CloseHandle.argtypes=[w.HANDLE]
+    h=k.CreateFileW('\\\\.\\'+drive,0,3,None,3,0,None)
+    if h in (None,w.HANDLE(-1).value):return None
+    try:
+        out,size=(w.DWORD*3)(),w.DWORD()
+        return (out[0],out[1]) if k.DeviceIoControl(h,0x2D1080,None,0,out,12,ctypes.byref(size),None) else None
+    finally:k.CloseHandle(h)
+def same_drive(d):
+    a,b=Path(d).drive.lower(),root.drive.lower()
+    return a==b or len(a)==2 and disk_number(a) is not None and disk_number(a)==disk_number(b)
+def look(where):
+    if not where:return dict(dir='',drives=drives())
+    d=Path(where)
+    if not d.is_absolute():raise ValueError('folder')
+    names=[]
+    try:
+        for e in os.scandir(d):
+            try:
+                if e.is_dir() and not e.stat(follow_symlinks=False).st_file_attributes&6:names.append(e.name) # not hidden or system
+            except OSError:pass
+    except OSError as e:raise ValueError('folder') from e
+    return dict(dir=str(d),up='' if d.parent==d else str(d.parent),names=sorted(names,key=str.lower),same=same_drive(d))
+def choose(where):
+    d=Path(where)
+    if not d.is_absolute() or not d.is_dir():raise ValueError('folder')
+    base=d if d.name=='INKFRAME-Backup' else d/'INKFRAME-Backup'
+    if base.resolve().is_relative_to(code.parent):raise ValueError('inside')
+    with saving:
+        try:
+            for k in ('pictures','files','copies'):(base/k).mkdir(parents=True,exist_ok=True)
+            put(base/'copies'/'check',b'ok')
+            (base/'copies'/'check').unlink()
+        except OSError as e:raise ValueError('write') from e
+        if str(base)!=conf.get('dir'):
+            marks.clear()
+            set_conf(dir=str(base),last=0)
+        keepstate.update(error='',bad=0)
+def backups(p=None):
+    if p:
+        action=p['action']
+        try:
+            if action=='look':return json.dumps(look(p['dir']),ensure_ascii=False).encode()
+            if action=='list':return json.dumps(stamps(place())).encode()
+            if action=='open':
+                base=place()
+                files=read_copy(base,p['copy'])
+                s=json.loads(piece(base,files,'index'))
+                s['items']=[i for i in s['items'] if any('project/'+episode(i['id']).with_suffix(k).name in files for k in ('.inkframe','.bak'))]
+                return json.dumps(s,ensure_ascii=False).encode()
+            if action=='restore':return restore(p)
+        except OSError as e:raise disk_error(e) from e
+        if action=='set':choose(p['dir'])
+        elif action=='now':backup()
+        else:raise ValueError('action')
+    return json.dumps(dict(dir=conf.get('dir',''),last=conf.get('last',0),same=bool(conf.get('dir')) and same_drive(conf['dir']),**keepstate),ensure_ascii=False).encode()
+
+
 class Handler(BaseHTTPRequestHandler):
     def handle_route(self):
         if self.headers.get('Host')!='127.0.0.1:18784':return self.send_error(403)
@@ -579,6 +893,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif self.path=='/canvas':out=store_canvas(data)
                 elif re.fullmatch('/canvas/[a-f0-9]{12}',self.path):out=store_canvas(data,self.path[8:])
                 elif self.path=='/story':out=story(data)
+                elif self.path=='/backup':out=backups(data)
                 elif self.path=='/slices':out=slices(data);typ='application/zip'
                 elif self.path=='/cut':out=cut(data)
                 elif self.path=='/detail':out=detail(data)
@@ -607,6 +922,7 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path=='/canvas':out=load_canvas()
             elif re.fullmatch('/canvas/[a-f0-9]{12}',self.path):out=load_canvas(self.path[8:])
             elif self.path=='/story':out=story()
+            elif self.path=='/backup':out=backups()
             elif re.fullmatch('/tile/[a-f0-9]{64}',self.path):
                 typ='image/png'
                 out=(folder/(self.path[6:]+'.png')).read_bytes()
@@ -643,6 +959,7 @@ if __name__=='__main__':
     log=open(root/'v058-ai.log','w')
     proc=subprocess.Popen([sys.executable,'main.py','--port','18214','--disable-auto-launch','--deterministic','--input-directory',str(root/'input'),'--output-directory',str(root/'output'),'--temp-directory',str(root/'temp'),'--user-directory',str(root/'user')],cwd=comfy,stdout=log,stderr=log)
     if '--test' not in sys.argv:webbrowser.open('http://127.0.0.1:18784')
+    threading.Thread(target=keep_going,daemon=True).start()
     try:srv.serve_forever()
     finally:proc.terminate()
 
