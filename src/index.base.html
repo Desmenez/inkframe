@@ -70,7 +70,8 @@ body>header button:hover{background:#3b4049}body>header #lib{background:#363c36;
 <select id=subject57 style="width:100%"><option value=free>ทั่วไป</option><option value=animal>Animal · สัตว์</option><option value=human>Human · คน</option><option value=object>Object · สิ่งของ</option><option value=background>Background · ฉาก</option><option value=effect>Effect · เอฟเฟกต์</option></select>
 <label><input type=checkbox id=ref57> ใช้ภาพอ้างอิง P11 (มีคน)</label>
 <div id=poseBox><label id=poseRow hidden>ยึดตามท่าหุ่น <output id=poseV></output><input id=posePower type=range min=0 max=1 step=.05 value=0></label><p class=hint6 id=poseHint></p></div>
-<div id=charBox><select id=char60 style="width:100%"></select><div id=charMore hidden><canvas id=charThumb width=96 height=96></canvas><label>ความเหมือน <output id=charV></output><input id=charPower type=range min=.1 max=1.2 step=.05 value=.6></label></div></div>
+<div id=partBox><select id=part57 style="width:100%"><option value="">ทั้งภาพ</option><option value=hand>มือ</option><option value=arm>แขน</option><option value=head>หัว</option><option value=leg>ขา เท้า</option><option value=other>ส่วนอื่น</option></select><p class=hint6 id=partHint></p></div>
+<div id=charBox><select id=char60 style="width:100%"></select><div id=charMore hidden><canvas id=charThumb width=96 height=96></canvas><label>ความเหมือน <output id=charV></output><input id=charPower type=range min=.1 max=1.2 step=.05 value=.6></label><button id=charPart></button></div></div>
 <select id=crop57 style="width:100%"><option value=all>ทั้งเลเยอร์</option><option value=smart>Smart Crop · ลดเส้นหลง</option><option value=manual>กรอบที่เลือก</option></select><button id=region57>ลากเลือกพื้นที่เจน</button>
 <details><summary>Negative Prompt / ตรวจคำสั่ง</summary><textarea id=neg57 rows=5 style="width:100%"></textarea><pre id=inspect57 style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"></pre></details>
 <select id=kind style="width:100%"><option value=character>Character · โปร่งใส</option><option value=full>Full Scene</option><option value=bg>Background</option><option value=line>Lineart · โปร่งใส</option><option value=cut>ตัดพื้นหลังเท่านั้น</option></select>
@@ -145,6 +146,7 @@ body>header button:hover{background:#3b4049}body>header #lib{background:#363c36;
 <button id=apply56 class=on>ใช้บรัชนี้</button><button id=rename56>บันทึกชื่อ / หมวด</button><button id=duplicate56>ทำสำเนา</button>
 <button id=replace56>แทนที่ด้วยค่าที่กำลังใช้</button><button id=single56>ส่งออกหนึ่งหัว</button><button id=trash56>ถังขยะ</button>
 </div></div><footer id=note56></footer></dialog>
+<dialog id=partDialog><b>เลือกส่วนของตัวละครอ้างอิง</b><p>ลากกรอบครอบส่วนที่อยากให้ AI ดู เช่น มือ แขน หรือหัว</p><canvas id=partView></canvas><div class=row><button id=partAll>ใช้ทั้งตัว</button><span class=grow></span><button id=partCancel>ยกเลิก</button><button id=partUse class=on>ใช้ส่วนนี้</button></div></dialog>
 <dialog id=recovery style="width:min(480px,92vw)"><b id=recoveryTitle></b><p id=recoveryText style="line-height:1.7;overflow-wrap:anywhere"></p><button id=recoveryOk class=on>รับทราบ</button></dialog>
 
 <script>
@@ -349,33 +351,50 @@ let dark=$('pack58').value==='dark'
 for(let [k,v] of Object.entries(dark?{sk:.16,mix58:.25,ink58:85,cfg58:6.5,steps58:28}:{sk:.65,mix58:.55,ink58:75,cfg58:5.5,steps58:28}))$(k).value=v
 if(dark||$('subject57').value!=='human')$('ref57').checked=false;$('power').disabled=!$('ref57').checked
 $('sv').textContent=$('sk').value;plan57()}
-$('pack58').onchange=preset58
+// One part of a body: the words ask for that part alone and keep the rest of the body out. "animal" replaces the words for an animal.
+const parts58={hand:{words:'(hand focus:1.3), close-up, disembodied limb, detailed fingers',animal:'(paw focus:1.3), close-up',no:'full body, upper body, face, head, helmet, extra fingers'},
+arm:{words:'(arm focus:1.3), close-up, disembodied limb, detailed hand',animal:'(foreleg focus:1.3), close-up',no:'full body, face, head, helmet, legs, extra fingers'},
+head:{words:'(head focus:1.3), close-up',animal:'(animal head focus:1.3), close-up',no:'full body, lower body, legs, arms, hands'},
+leg:{words:'(leg focus:1.3), (foot focus:1.1), close-up, disembodied limb',animal:'(animal leg focus:1.3), close-up',no:'full body, upper body, face, head, helmet, arms'},
+other:{words:'close-up, out of frame',animal:'close-up, out of frame',no:'full body'}}
+let part0=null // sketch strength and result type from before a part was chosen; they come back with "whole picture"
+const partOK=()=>['human','animal','free'].includes($('subject57').value)
+function part58(){
+if(!partOK())$('part57').value=''
+if($('part57').value){if(!part0){part0={sk:$('sk').value,kind:$('kind').value};$('sk').value=Math.max(.8,+$('sk').value)}
+if(!['character','line'].includes($('kind').value))$('kind').value='character'}
+else if(part0){$('sk').value=part0.sk;$('kind').value=part0.kind;part0=null}
+$('sv').textContent=$('sk').value;plan57()}
+$('part57').onchange=part58
+$('pack58').onchange=()=>{preset58();if(part0){part0.sk=$('sk').value;$('sk').value=.8}part58()}
 function styleParams(){
 return {mix:+$('mix58').value,ink:+$('ink58').value,cfg:Math.min(12,Math.max(1,+$('cfg58').value)),steps:Math.min(60,Math.max(5,Math.round(+$('steps58').value))),presetName:$('pack58').value,direction:$('dir58').value,directionPower:+$('weight58').value,action:$('action58').value.trim()}}
 function compose58(t,k,hint,suffix,negative){
 let st=styleParams(),bird=t==='animal'&&/\b(bird|crow|raven)\b/i.test($('promptAI').value),w=st.directionPower
-let words=(views58[st.direction]||views58.auto)[1],front=st.direction==='front'&&w>0
+let words=(views58[st.direction]||views58.auto)[1],front=st.direction==='front'&&w>0,p=$('part57').value,part=parts58[p]
+if(part){hint=t==='animal'?'animal focus, no humans, '+part.animal:part.words;negative+=', '+part.no+', multiple views, ink splatter'
+if(p!=='head'){front=false;words=words.split('|')[0]}} // no words about eyes for a part without a face
 if(front&&t==='human'){words='facing viewer|looking at viewer';negative+=', floating eyes, extra eyes, eyes in background, multiple views, collage, silhouette, faceless, shadowed face, multiple swords'}
 let direct=words&&w?words.split('|').map((v,i)=>'('+v+':'+(1+w*[.55,.45,.4][i]).toFixed(2).replace(/0$/,'')+')').join(', '):''
 if(front&&t!=='human')negative+=', (profile:'+ (1+w*.5).toFixed(1)+'), side view, looking away, looking to the side, one eye visible'+(bird?', multiple birds, open wings, text, speech bubbles, human eyes, eyelashes':'')
-if(!w)direct='';let dark=st.presetName==='dark',style=dark?'(Kagurabachi manga style:1.15), gritty Japanese action manga, stark black and white, heavy solid black ink shadows, dry brush, bold angular silhouette, razor thin white '+(bird?'feather ':'')+'highlights, detailed hand drawn pen and ink hatching, sparse ink splashes, '+(t==='background'?'fine architectural linework':'white negative space'):''
+if(!w)direct='';let dark=st.presetName==='dark',style=dark?'(Kagurabachi manga style:1.15), gritty Japanese action manga, stark black and white, heavy solid black ink shadows, dry brush, bold angular silhouette, razor thin white '+(bird?'feather ':'')+'highlights, detailed hand drawn pen and ink hatching, '+(part?'':'sparse ink splashes, ')+(t==='background'?'fine architectural linework':'white negative space'):''
 if(dark)negative+=', smooth gradients, blurry, color'
-let prompt=[dark?'LineAniAF':'LineAniAF, lineart',bird?'(bird:1.35), animal focus, no humans, solo':hint,direct,bird&&front?'centered short pointed beak between two round black eyes':'',$('promptAI').value.trim(),st.action,bird?'full body':'',dark&&k==='full'?'':suffix,style].filter(Boolean).join(', ')
+let prompt=[dark?'LineAniAF':'LineAniAF, lineart',bird?'(bird:1.35), animal focus, no humans, '+(part?'close-up':'solo'):hint,direct,bird&&front?'centered short pointed beak between two round black eyes':'',$('promptAI').value.trim(),st.action,bird&&!part?'full body':'',dark&&k==='full'?'':suffix,style].filter(Boolean).join(', ')
 for(let [a,b] of [['mixV','mix58'],['inkV','ink58'],['dirV','weight58']])$(a).value=$(b).value
 return {prompt,negative,...st}}
-const panel58=['pack58','subject57','dir58','weight58','action58','mix58','ink58','cfg58','steps58','neg57','kind','crop57','promptAI','sk','power','seedAI']
+const panel58=['pack58','subject57','dir58','weight58','action58','mix58','ink58','cfg58','steps58','neg57','kind','crop57','promptAI','sk','power','seedAI','part57']
 function getPanel58(){let o={ref:$('ref57').checked};for(let k of panel58)o[k]=$(k).value;return o}
 function setPanel58(o){$('pack58').value=o.pack58;$('subject57').value=o.subject57;subject57();preset58()
 for(let k of panel58.slice(2))$(k).value=o[k]
 $('ref57').checked=o.ref;$('power').disabled=!o.ref;$('sv').textContent=(+o.sk).toFixed(2);$('pv').textContent=(+o.power).toFixed(2);plan57()}
-function settingsAI(){return {...styleParams(),subject:$('subject57').value,negative:$('neg57').value,ref:$('ref57').checked}}
+function settingsAI(){return {...styleParams(),subject:$('subject57').value,negative:$('neg57').value,ref:$('ref57').checked,part:$('part57').value}}
 // History keeps the composed prompt. New records also carry the typed values (recipe); for older ones
 // the typed prompt is recovered by composing again and accepted only if the result is identical.
 function recipe58(z){
 if(z.recipe)return {...z.recipe,exact:true}
 let keep=getPanel58(),M='§',full=z.prompt||'',neg=z.negative||'',subject=[...$('subject57').options].some(o=>o.value===z.subject)?z.subject:'free'
 try{
-let old={...keep,pack58:z.presetName||'base',subject57:subject,dir58:z.direction||'auto',weight58:z.directionPower??1,action58:z.action||'',mix58:z.mix??.55,ink58:z.repair?75:z.ink??75,cfg58:z.cfg??5.5,steps58:z.steps??28,ref:!!z.style&&z.stylePower>0,power:z.stylePower??keep.power}
+let old={...keep,part57:'',pack58:z.presetName||'base',subject57:subject,dir58:z.direction||'auto',weight58:z.directionPower??1,action58:z.action||'',mix58:z.mix??.55,ink58:z.repair?75:z.ink??75,cfg58:z.cfg??5.5,steps58:z.steps??28,ref:!!z.style&&z.stylePower>0,power:z.stylePower??keep.power}
 for(let kind of ['character','bg','line','full'])for(let bird of ['',' bird']){
 setPanel58({...old,kind,neg57:M,promptAI:M+bird})
 let p=plan57(),[head,tail]=p.prompt.split(M+bird)
@@ -395,7 +414,7 @@ return out.map(v=>v.trim()).filter(Boolean)}
 function typed58(box,subject,sent){let low=t=>words58(t.toLowerCase()),auto=low(negative57(subject)),have=new Set(low(sent))
 return words58(box).filter(w=>{w=w.toLowerCase();let i=auto.indexOf(w);if(i>=0){auto.splice(i,1);return false}return !have.has(w)&&!!have.add(w)})}
 function negative58(l){let v=l.settings58,keep=getPanel58()
-try{setPanel58(v?{...keep,pack58:v.presetName,subject57:v.subject,dir58:v.direction,weight58:v.directionPower,action58:v.action,neg57:v.negative,promptAI:l.prompt||''}:{...keep,subject57:'free',dir58:'auto',neg57:keep.neg57.replace(noPeople,'')})
+try{setPanel58(v?{...keep,pack58:v.presetName,subject57:v.subject,dir58:v.direction,weight58:v.directionPower,action58:v.action,neg57:v.negative,part57:v.part||'',promptAI:l.prompt||''}:{...keep,part57:'',subject57:'free',dir58:'auto',neg57:keep.neg57.replace(noPeople,'')})
 let sent=plan57().negative;return v?[sent,...typed58(keep.neg57,keep.subject57,sent)].filter(Boolean).join(', '):sent}finally{setPanel58(keep)}}
 async function presetAI(){let r=await fetch('/preset');if(!r.ok)throw Error('อ่านค่าเริ่มต้นของ AI ไม่ได้ • เปิด INKFRAME ใหม่')
 let p=await r.json();if($('ref57').checked&&!p.style)throw Object.assign(Error('ไม่พบภาพอ้างอิง P11 • ปิด "ใช้ภาพอ้างอิง P11" แล้วลองใหม่'),{notice:true});return p}
@@ -419,7 +438,7 @@ $('kind').value=({human:'character',animal:'full',background:'bg',object:'full',
 $('neg57').value=negative57(t)
 if(t!=='human'||$('pack58').value==='dark')$('ref57').checked=false;$('power').disabled=!$('ref57').checked
 $('crop57').value=['animal','object'].includes(t)?'smart':'all';plan57()}
-$('subject57').onchange=subject57
+$('subject57').onchange=()=>{subject57();if(part0)part0.kind=$('kind').value;part58()}
 $('configAI').addEventListener('input',()=>{$('power').disabled=!$('ref57').checked;plan57()})
 $('configAI').addEventListener('click',()=>setTimeout(plan57,0))
 on('region57',()=>{select57=true;start57=null;say('ลากกรอบบนเลเยอร์ที่เลือก • Esc ยกเลิก')})
@@ -463,8 +482,9 @@ function docBox(l,b,k=1){let p=[[b.x,b.y],[b.r,b.y],[b.x,b.b],[b.r,b.b]].map(v=>
 return {x:Math.floor(Math.min(...xs)+e),y:Math.floor(Math.min(...ys)+e),r:Math.ceil(Math.max(...xs)-e),b:Math.ceil(Math.max(...ys)-e)}}
 // Character reference: the AI also looks at the drawing of another layer, so a new sketch gives the same character. The project keeps only the id of the layer and the strength; the picture is read again each time.
 const charPower60=()=>d.charPower??.6
-async function charImage(l,size){
+async function charImage(l,size,part){
 let b=bounds(l);if(!b)return null
+if(part){b={x:Math.max(b.x,part.x),y:Math.max(b.y,part.y),r:Math.min(b.r,part.r),b:Math.min(b.b,part.b)};if(b.r<=b.x||b.b<=b.y)return null}
 let w=b.r-b.x,h=b.b-b.y;if(w*h>40000000||Math.max(w,h)>16384)throw Error('เลเยอร์ตัวละครอ้างอิงใหญ่เกินไป')
 let full=canvas(w,h),args=[ctx(full),w,h,1,-b.x,-b.y,[{...l,x:0,y:0,s:1,r:0,fx:1,fy:1,alpha:100,blend:'source-over',visible:true}],false,true]
 await Promise.all(render(...args));render(...args)
@@ -475,24 +495,26 @@ for(let i=0;i<W*H;i++)if(a[4*i]<225){let p=i%W,q=Math.floor(i/W);u=Math.min(u,p)
 if(r<0)return null
 let pad=Math.ceil(Math.max(r-u,t-v)*.04)+1,out=canvas(r-u+1+2*pad,t-v+1+2*pad),y=ctx(out)
 y.fillStyle='white';y.fillRect(0,0,out.width,out.height);y.drawImage(c,u,v,r-u+1,t-v+1,pad,pad,r-u+1,t-v+1)
+out.at={x:b.x+(u-pad)/k,y:b.y+(v-pad)/k,k} // where the picture is in the layer's own px
 return out}
 async function charFor(src){
 if(!d.charRef)return null
 let l=d.layers.find(v=>v.id===d.charRef)
 if(!l)throw Error('เลเยอร์ตัวละครอ้างอิงถูกลบแล้ว • เลือกเลเยอร์ใหม่ หรือเลือก "ไม่ใช้"')
 if(l===src)throw Error('เลเยอร์นี้เป็นตัวละครอ้างอิงอยู่ • เลือกเลเยอร์ร่างอันใหม่ก่อนเจน')
-let c;try{c=await charImage(l,1024)}catch(e){throw e instanceof DOMException?Error('โหลดเลเยอร์ตัวละครอ้างอิงไม่ได้ • ลองใหม่'):e}
+let c;try{c=await charImage(l,1024,d.charBox)}catch(e){throw e instanceof DOMException?Error('โหลดเลเยอร์ตัวละครอ้างอิงไม่ได้ • ลองใหม่'):e}
+if(!c&&d.charBox)throw Error('ส่วนที่เลือกของตัวละครอ้างอิงไม่มีภาพ • เลือกส่วนใหม่ หรือกด "ใช้ทั้งตัว"')
 if(!c)throw Error('เลเยอร์ตัวละครอ้างอิงว่าง • เลือกเลเยอร์ที่มีภาพ')
 return {ref:c.toDataURL(),weight:charPower60()}}
 // 3D figure: the AI follows the pose of the figure of the layer (docs/V06-INTERFACE.md section 6). 0 = the figure is not used and the AI gets what it always got.
 const posePower60=()=>d.posePower??0
 function figureFor(src,b){
-let power=posePower60(),scene=power>0&&!['cut','bg'].includes($('kind').value)&&$('crop57').value!=='manual'&&globalThis.sceneOf60?.(src);if(!scene)return null
+let power=posePower60(),scene=power>0&&!$('part57').value&&!['cut','bg'].includes($('kind').value)&&$('crop57').value!=='manual'&&globalThis.sceneOf60?.(src);if(!scene)return null
 let q=docBox(src,b),R=scene.stage.rect,w=Math.min(q.r,R.x+R.w)-Math.max(q.x,R.x),h=Math.min(q.b,R.y+R.h)-Math.max(q.y,R.y)
 if(w<=0||h<=0||w*h<.5*Math.min((q.r-q.x)*(q.b-q.y),R.w*R.h))throw Error('ภาพร่างไม่อยู่ในกรอบของหุ่น • เปิด "หุ่น 3D" แล้วกด "จัดกรอบให้ตรงร่าง" หรือตั้ง "ยึดตามท่าหุ่น" เป็น 0')
 return {scene,power}}
 function pose60(){let has=!!globalThis.sceneOf60?.(L());$('poseRow').hidden=!has;$('posePower').value=posePower60();$('poseV').value=(+$('posePower').value).toFixed(2)
-$('poseHint').textContent=has?'0 = ไม่ใช้หุ่น ลองเริ่มที่ 0.80 ไม่ใช้กับลากกรอบ ฉากหลัง ซ่อมเฉพาะจุด และตัดพื้นหลัง':'เลเยอร์นี้ยังไม่มีหุ่น กดปุ่ม "หุ่น 3D" ด้านบนเพื่อจัดท่า'}
+$('poseHint').textContent=has?'0 = ไม่ใช้หุ่น ลองเริ่มที่ 0.80 ไม่ใช้กับวาดเฉพาะส่วน ลากกรอบ ฉากหลัง ซ่อมเฉพาะจุด และตัดพื้นหลัง':'เลเยอร์นี้ยังไม่มีหุ่น กดปุ่ม "หุ่น 3D" ด้านบนเพื่อจัดท่า'}
 $('posePower').oninput=()=>{$('poseV').value=(+$('posePower').value).toFixed(2)}
 $('posePower').onchange=()=>edit(()=>{d.posePower=+$('posePower').value})
 let charKey=''
@@ -501,13 +523,40 @@ let s=$('char60'),l=d.layers.find(v=>v.id===d.charRef)
 s.replaceChildren(new Option('ไม่ใช้',''),...d.layers.filter(v=>v===l||Object.keys(v.tiles).length).reverse().map(v=>new Option(v.name,v.id)))
 if(d.charRef&&!l)s.append(new Option('เลเยอร์ถูกลบแล้ว • เลือกใหม่',d.charRef))
 s.value=d.charRef||'';$('charMore').hidden=!l;$('charPower').value=charPower60();$('charV').value=(+$('charPower').value).toFixed(2)
-let key=l?JSON.stringify([l.id,l.tiles,l.mask]):'';if(key===charKey)return
+$('charPart').textContent=d.charBox?'ใช้เฉพาะส่วนอยู่ • เปลี่ยน':'เลือกเฉพาะส่วน'
+let key=l?JSON.stringify([l.id,l.tiles,l.mask,d.charBox]):'';if(key===charKey)return
 charKey=key;let t=$('charThumb'),x=ctx(t);x.clearRect(0,0,96,96)
-if(l)charImage(l,192).then(c=>{if(key!==charKey||!c)return
+if(l)charImage(l,192,d.charBox).then(c=>{if(key!==charKey||!c)return
 let k=96/Math.max(c.width,c.height),w=c.width*k,h=c.height*k;x.fillStyle='white';x.fillRect(0,0,96,96);x.drawImage(c,(96-w)/2,(96-h)/2,w,h)}).catch(()=>{if(key===charKey)charKey=''})}
-$('char60').onchange=()=>{let id=$('char60').value;edit(()=>{if(id)d.charRef=id;else delete d.charRef});if(id){$('ref57').checked=false;$('power').disabled=true}plan57()}
+$('char60').onchange=()=>{let id=$('char60').value;edit(()=>{if(id)d.charRef=id;else delete d.charRef;delete d.charBox});if(id){$('ref57').checked=false;$('power').disabled=true}plan57()}
 $('charPower').oninput=()=>{$('charV').value=(+$('charPower').value).toFixed(2)}
 $('charPower').onchange=()=>{edit(()=>{d.charPower=+$('charPower').value});plan57()}
+// Use only a part of the character reference: drag a box on its picture. d.charBox is in the reference layer's own px.
+let partPic=null,partRect=null,partFrom=null
+function partPaint(){let c=$('partView'),x=ctx(c),r=partRect;x.drawImage(partPic,0,0);$('partUse').disabled=!r;if(!r)return
+x.fillStyle='#0008';x.beginPath();x.rect(0,0,c.width,c.height);x.rect(r.x,r.y,r.r-r.x,r.b-r.y);x.fill('evenodd')
+x.strokeStyle='#ff5c7c';x.lineWidth=2*c.width/(c.clientWidth||c.width);x.strokeRect(r.x,r.y,r.r-r.x,r.b-r.y)}
+async function partOpen(){
+let l=d.layers.find(v=>v.id===d.charRef);if(!l||busyAI||g||$('partDialog').open)return
+let pic;try{pic=await charImage(l,1024)}catch(e){return showAI(e instanceof DOMException?'โหลดเลเยอร์ตัวละครอ้างอิงไม่ได้ • ลองใหม่':e.message)}
+if(!pic)return showAI('เลเยอร์ตัวละครอ้างอิงว่าง • เลือกเลเยอร์ที่มีภาพ')
+if(l.id!==d.charRef||busyAI||$('partDialog').open)return
+partPic=pic;partFrom=null;let {width:w,height:h,at}=pic,c=$('partView'),q=d.charBox,f=Math.min(innerWidth*.8/w,innerHeight*.62/h),to=(v,o,max)=>Math.max(0,Math.min(max,(v-o)*at.k))
+c.width=w;c.height=h;c.style.width=w*f+'px';c.style.height=h*f+'px'
+partRect=q?{x:to(q.x,at.x,w),y:to(q.y,at.y,h),r:to(q.r,at.x,w),b:to(q.b,at.y,h)}:null;if(partRect&&(partRect.r<=partRect.x||partRect.b<=partRect.y))partRect=null
+$('partDialog').showModal();partPaint()}
+$('charPart').onclick=$('charThumb').onclick=partOpen
+for(let ev of ['pointerdown','pointermove','pointerup','pointercancel'])$('partView').addEventListener(ev,e=>{
+let c=$('partView'),R=c.getBoundingClientRect(),p={x:Math.max(0,Math.min(c.width,(e.clientX-R.left)*c.width/R.width)),y:Math.max(0,Math.min(c.height,(e.clientY-R.top)*c.height/R.height))}
+if(ev==='pointerdown'){if(e.button)return;partFrom=p;c.setPointerCapture(e.pointerId);return}
+if(!partFrom)return
+let a=partFrom,r={x:Math.min(a.x,p.x),y:Math.min(a.y,p.y),r:Math.max(a.x,p.x),b:Math.max(a.y,p.y)},min=12*c.width/R.width
+if(ev!=='pointercancel'&&r.r-r.x>=min&&r.b-r.y>=min){partRect=r;partPaint()}
+if(ev==='pointerup'||ev==='pointercancel')partFrom=null})
+on('partUse',()=>{let r=partRect,{x,y,k}=partPic.at;if(!r)return
+$('partDialog').close();edit(()=>{d.charBox={x:Math.floor(x+r.x/k),y:Math.floor(y+r.y/k),r:Math.ceil(x+r.r/k),b:Math.ceil(y+r.b/k)}});plan57()})
+on('partAll',()=>{$('partDialog').close();if(d.charBox)edit(()=>{delete d.charBox});plan57()})
+on('partCancel',()=>$('partDialog').close())
 async function generateAI(){
 if(busyAI||g||exporting)return
 let src=L(),b=bounds(src)
@@ -559,7 +608,7 @@ let im=new Image();im.src=result;await im.decode()
 let place={};if(turned){let q=home(src).multiply(m.inverse());place={x:0,y:0,s:k,r:0,fx:1,fy:1,home:[q.a,q.b,q.c,q.d,q.e,q.f]}}
 if(turned&&$('crop57').value==='manual'){let c=canvas(area.r-area.x,area.b-area.y),x=ctx(c),q=m.inverse();x.translate(-area.x,-area.y);x.transform(q.a,q.b,q.c,q.d,q.e,q.f);x.drawImage(im,b.x,b.y);im=c;b=area;w=c.width;h=c.height;place={}}
 // The AI drew a new picture: a faint sketch does not make it faint, and it is Normal. With a chosen region the result also holds the rest of the sketch: it keeps the blend mode of the sketch, and the opacity of the sketch goes into the pixels outside the region (fade), so the page there looks the same. Cutting the background keeps the user's own drawing, so it keeps its opacity and blend mode.
-let out={...src,...place,alpha:kind==='cut'?src.alpha:100,blend:kind==='cut'||$('crop57').value==='manual'?src.blend:'source-over',id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id,instruction:undefined,repairSeed:undefined,denoise:undefined,charRef:char?d.charRef:undefined,charPower:char?.weight,posePower:figure?.power} // a new picture has no repair values
+let out={...src,...place,alpha:kind==='cut'?src.alpha:100,blend:kind==='cut'||$('crop57').value==='manual'?src.blend:'source-over',id:uid(),settings58:settingsAI(),...styleParams(),subject:$('subject57').value,name:src.name+' · AI',tiles:{},mask:{},locked:false,seed,prompt,historyId,strength,stylePower,kind,sourceId:src.id,instruction:undefined,repairSeed:undefined,denoise:undefined,charRef:char?d.charRef:undefined,charBox:char?structuredClone(d.charBox):undefined,charPower:char?.weight,posePower:figure?.power} // a new picture has no repair values
 for(let i=Math.floor(b.x/T);i<Math.ceil(b.r/T);i++)for(let j=Math.floor(b.y/T);j<Math.ceil(b.b/T);j++){
 let c=canvas(),u=b.x-i*T,v=b.y-j*T;ctx(c).drawImage(im,u,v)
 put(out.tiles,[i,j],c,[Math.max(0,u),Math.max(0,v),Math.min(T,u+w),Math.min(T,v+h)])}
@@ -954,7 +1003,7 @@ for(let i=0;i<data.length;i++)if(data[i]){let x=i%T,y=Math.floor(i/T);b[0]=Math.
 if(b[2])put(out.tiles,k,c,b)}
 edit(()=>{d.layers.splice(--n,2,out);mode=''})}catch{say('โหลดเลเยอร์ไม่สำเร็จ')}finally{document.body.inert=false}}
 window.onkeydown=e=>{
-if(libraryDialog.open||$('book').open||$('recovery').open)return
+if(libraryDialog.open||$('book').open||$('recovery').open||$('partDialog').open)return
 let k=e.key.toLowerCase(),code=e.code.replace('Key','');if(/^[A-Z]$/.test(code))k=code.toLowerCase()
 if($('keys55').open){
 if(k==='escape'){assign=null;return}
@@ -1064,7 +1113,8 @@ let p=pivot(l);l.x+=Math.max(0,Math.min(d.w,(C.width/2-ox)/z))-p.x;l.y+=Math.max
 refresh();libraryDialog.close();await save()}))
 on('recipe',()=>task(async()=>{let a=await full(chosen);libraryDialog.close();$('panelAI').hidden=false
 if(a.settings58){let v=a.settings58;$('pack58').value=v.presetName;$('subject57').value=v.subject;subject57();preset58()
-for(let [key,value] of Object.entries({mix58:v.mix,ink58:v.ink,steps58:v.steps,cfg58:v.cfg,dir58:v.direction,action58:v.action,weight58:v.directionPower,neg57:v.negative}))$(key).value=value
+for(let [key,value] of Object.entries({mix58:v.mix,ink58:v.ink,steps58:v.steps,cfg58:v.cfg,dir58:v.direction,action58:v.action,weight58:v.directionPower,neg57:v.negative,part57:v.part||''}))$(key).value=value
+part0=null
 $('ref57').checked=v.ref;$('power').disabled=!v.ref}
 // Up to 0.5.9 a repaired picture was stored with kind "repair" and the Seed of the repair: the Seed of the generated picture is not known.
 let old=a.kind==='repair'

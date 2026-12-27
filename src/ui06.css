@@ -124,3 +124,5 @@ body.u6 #configAI>.h6:first-child{margin-top:14px}
 #maskPanel .hint6,#cut6 .hint6{margin:12px 0}body.u6 #properties #tip54{margin:0 0 7px}#panelAI label input#editSeed{width:118px!important}
 #charMore:not([hidden]){display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;margin-top:6px}#charThumb{width:64px;height:64px;border-radius:5px;background:#fff}#poseHint,#charBox+.hint6{margin:6px 0 0}
 #poseRow[hidden]{display:none!important}
+#charPart{grid-column:1/-1}#charThumb{cursor:pointer}#partHint:empty{display:none}#partHint{margin:6px 0 0}
+#partDialog{max-width:94vw}#partDialog p{margin:6px 0 10px}#partView{display:block;margin:0 auto 12px;background:#fff;cursor:crosshair;touch-action:none}

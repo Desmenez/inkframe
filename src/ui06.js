@@ -110,8 +110,10 @@ refLabel.className = 'check6'
 advanced.append(refLabel, slider('power', 'pv', 'น้ำหนักภาพอ้างอิง'))
 const words = $('neg57').closest('details')
 words.querySelector('summary').textContent = 'คำที่ไม่ต้องการ / ตรวจคำสั่งจริง'
+$('partBox').prepend(...field('วาดส่วนไหน', chips('part57', 3, {'': 'ทั้งภาพ', hand: 'มือ', arm: 'แขน', head: 'หัว', leg: 'ขา เท้า', other: 'ส่วนอื่น'})))
 const parts = [
   ...field('ภาพนี้คืออะไร', chips('subject57', 3, {human: 'คน', animal: 'สัตว์', object: 'สิ่งของ', background: 'ฉาก', effect: 'เอฟเฟกต์', free: 'ทั่วไป'})),
+  $('partBox'),
   ...field('บรรยายภาพ', $('promptAI')),
   ...field('ตัวละครอ้างอิง', $('charBox'), el('p', {className: 'hint6', textContent: 'เลือกเลเยอร์ที่มีตัวละครเดิม แล้วเจนจากร่างมุมใหม่ ไม่ใช้กับซ่อมเฉพาะจุดและตัดพื้นหลัง'})),
   ...field('ท่าจากหุ่น 3D', $('poseBox')),
@@ -210,6 +212,10 @@ function sync() {
   if (d) from.lastChild.textContent = L().name
   $('brushV6').value = $('brushW').value; $('noiseV6').value = $('editNoise').value
   chipSync.forEach(f => f())
+  const part = $('part57').value
+  $('partBox').hidden = !partOK()
+  $('partHint').textContent = !part ? '' : (part === 'other' ? 'พิมพ์ชื่อส่วนนั้นในช่องบรรยายภาพ ' : '') + 'ร่างเฉพาะส่วนนี้ในเลเยอร์แยก' +
+    (d?.charRef && !d.charBox ? ' และกด "เลือกเฉพาะส่วน" ที่ตัวละครอ้างอิงด้านล่าง ไม่อย่างนั้น AI จะยังดูทั้งตัว' : '')
 }
 lockAI = active => {
   busyAI = active
