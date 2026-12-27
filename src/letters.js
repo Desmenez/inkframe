@@ -13,12 +13,12 @@ const memo61=(key,v)=>{if(v===undefined){try{return JSON.parse(localStorage.getI
 function fullText(t){let hex=c=>({black:'#000000',white:'#ffffff'})[c]||c,out={...text0,...t}
  if(t.bold!==undefined&&t.weight===undefined)out.weight=t.bold?700:400     // words made with the first version
  delete out.bold;out.color=hex(out.color);if(t.edge&&!t.edgeColor)out.edgeColor=out.color==='#ffffff'?'#000000':'#ffffff'
- out.box=t.box?{...box0,...structuredClone(t.box)}:null;return out}
+ out.box=t.box?{...box0,...structuredClone(t.box)}:null;if(t.at)out.at=[...t.at];if(t.more)out.more=t.more.map(fullText);return out}
 const tenth=v=>Math.round(v*10)/10
 function scaleText(t,k){if(k===1)return t
  for(let v of ['size','edge','edge2','glow','shade','shadeBlur','dx','dy','tone'])t[v]=tenth(t[v]*k)
  let b=t.box;if(b){b.pts=b.pts.map(p=>p.map(v=>tenth(v*k)));if(b.tail)b.tail=b.tail.map(v=>tenth(v*k));b.line=tenth(b.line*k)}
- return t}
+ if(t.at)t.at=t.at.map(v=>tenth(v*k));t.more?.forEach(v=>scaleText(v,k));return t}
 
 /* ---------- the drawn line made clean ---------- */
 const dice=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
@@ -83,27 +83,50 @@ function tails(b,out){
  return [turned(pts)]}
 const blur61=b=>reach(b.pts).size*(.015+b.depth/100*.1)
 function boxRoom(b,out,tail){let R=reach([...out,...tail.flat()]),m=b.kind==='glow'?blur61(b)*3:b.kind==='flash'?R.size*(.12+b.depth/100*.6)+b.line:b.line*(b.style==='double'?4:b.kind==='spike'||b.kind==='rect'?6:1.6)+2;return {x:R.x-m,y:R.y-m,r:R.r+m,b:R.b+m}}
-function drawBox(x,b,out,tail){                  // on an empty canvas: the lines first, then the inside of all parts is cut out and filled, so balloon and tail are one shape
- let whole=new Path2D();for(let part of [out,...tail]){part.forEach((p,i)=>i?whole.lineTo(...p):whole.moveTo(...p));whole.closePath()}
- let w=b.line,fill=()=>{if(b.alpha){x.globalAlpha=b.alpha/100;x.fillStyle=b.fill;x.fill(whole);x.globalAlpha=1}}
- x.save()
- if(b.kind==='glow'){x.filter='blur('+blur61(b)+'px)';fill();fill();x.restore();return}
- let ink=(width,color)=>{x.strokeStyle=color;x.lineWidth=width*2;x.stroke(whole)},clear=f=>{x.globalCompositeOperation='destination-out';f();x.globalCompositeOperation='source-over'}
- x.lineJoin=b.kind==='spike'||b.kind==='rect'?'miter':'round';x.miterLimit=6
- if(b.kind!=='flash'&&b.style!=='none'&&w){
+function drawBoxes(x,list){                      // on an empty canvas: all lines first, then the inside of every part is cut out and filled, so joined balloons and tails are one shape
+ let trace=(p,part)=>{part.forEach((q,i)=>i?p.lineTo(...q):p.moveTo(...q));p.closePath()},clear=f=>{x.globalCompositeOperation='destination-out';f();x.globalCompositeOperation='source-over'}
+ for(let v of list){v.whole=new Path2D();for(let part of [v.out,...v.tail])trace(v.whole,part)}
+ let fill=(b,path)=>{if(b.alpha){x.globalAlpha=b.alpha/100;x.fillStyle=b.fill;x.fill(path);x.globalAlpha=1}},hard=list.filter(v=>v.b.kind!=='glow')
+ for(let {b,whole} of list)if(b.kind==='glow'){x.save();x.filter='blur('+blur61(b)+'px)';fill(b,whole);fill(b,whole);x.restore()}
+ for(let {b,out,tail,whole} of hard){let w=b.line,ink=(width,color)=>{x.strokeStyle=color;x.lineWidth=width*2;x.stroke(whole)}
+  if(b.kind==='flash'||b.style==='none'||!w)continue
+  x.save();x.lineJoin=b.kind==='spike'||b.kind==='rect'?'miter':'round';x.miterLimit=6
   if(b.style==='dash')x.setLineDash([w*3.5,w*2.5])
   if(b.style==='double'){ink(w*3.4,b.lineColor);clear(()=>ink(w*2.3,'#000'));if(b.alpha){x.globalAlpha=b.alpha/100;ink(w*2.3,b.fill);x.globalAlpha=1}}
   if(b.vary&&b.style==='solid'&&!edge61[b.kind]){x.lineCap='round';x.strokeStyle=b.lineColor
    let line=(pts,f)=>pts.forEach((p,i)=>{let q=pts[(i+1)%pts.length];x.lineWidth=2*w*f(i/pts.length);x.beginPath();x.moveTo(...p);x.lineTo(...q);x.stroke()})
    line(out,f=>Math.max(.15,1+b.vary/100*(.75*Math.sin(TAU*f+b.seed)+.25*Math.sin(TAU*3*f))));for(let part of tail)line(part,()=>1)}
   else ink(w,b.lineColor)
-  x.setLineDash([])}
- clear(()=>{x.fillStyle='#000';x.fill(whole)});fill()
- if(b.kind==='flash'){let V=normals(out),rnd=dice(b.seed),n=Math.round(50+b.count*3),size=reach(out).size;x.fillStyle=b.lineColor;x.beginPath()
-  for(let i=0;i<n;i++){let j=Math.floor((i+rnd()*.9)/n*out.length)%out.length,[px,py]=out[j],[nx,ny]=V[j],a=-size*.05*rnd(),e=size*(.08+.55*b.depth/100)*(.35+.65*rnd()),h=Math.max(.5,(w||1)*(.2+.4*rnd())),c=a+(e-a)*.35
+  x.restore()}
+ clear(()=>{x.fillStyle='#000';for(let v of hard)x.fill(v.whole)})
+ let same=new Map();for(let {b,whole} of hard){let k=b.fill+b.alpha;if(!same.has(k))same.set(k,{b,path:new Path2D()});same.get(k).path.addPath(whole)}
+ for(let v of same.values())fill(v.b,v.path)
+ for(let {b,out} of hard)if(b.kind==='flash'){let V=normals(out),rnd=dice(b.seed),n=Math.round(50+b.count*3),size=reach(out).size;x.save()
+  for(let o of hard)if(o.out!==out)for(let part of [o.out,...o.tail]){let hole=new Path2D();hole.rect(-1e5,-1e5,2e5,2e5);trace(hole,part);x.clip(hole,'evenodd')}   // no needles inside the balloons it is joined to
+  x.fillStyle=b.lineColor;x.beginPath()
+  for(let i=0;i<n;i++){let j=Math.floor((i+rnd()*.9)/n*out.length)%out.length,[px,py]=out[j],[nx,ny]=V[j],a=-size*.05*rnd(),e=size*(.08+.55*b.depth/100)*(.35+.65*rnd()),h=Math.max(.5,(b.line||1)*(.2+.4*rnd())),c=a+(e-a)*.35
    x.moveTo(px+nx*a,py+ny*a);x.lineTo(px+nx*c-ny*h,py+ny*c+nx*h);x.lineTo(px+nx*e,py+ny*e);x.lineTo(px+nx*c+ny*h,py+ny*c-nx*h);x.closePath()}
-  x.fill()}
- x.restore()}
+  x.fill();x.restore()}}
+const drawBox=(x,b,out,tail)=>drawBoxes(x,[{b,out,tail}])
+
+/* ---------- joined balloons: text.more holds the others, each with its own words; "at" is the place of its middle in the layer ---------- */
+const partsOf=t=>[t,...(t.more||[])],atOf=t=>t.at||[0,0],shift=(pts,[x,y])=>pts.map(p=>[p[0]+x,p[1]+y])
+const test61=ctx(canvas(1,1)),inside=(P,Q)=>{let path=new Path2D();Q.forEach((q,i)=>i?path.lineTo(...q):path.moveTo(...q));let k=Math.ceil(P.length/500);return P.filter((p,i)=>i%k===0&&test61.isPointInPath(path,...p))}
+const within=(P,Q)=>inside(P,Q).length/Math.ceil(P.length/Math.ceil(P.length/500))
+const meets=(P,Q,much=0)=>within(P,Q)>much||within(Q,P)>much
+function nearest(P,Q){let best={gap:Infinity},a=Math.ceil(P.length/160),b=Math.ceil(Q.length/160);for(let i=0;i<P.length;i+=a)for(let j=0;j<Q.length;j+=b){let gap=Math.hypot(P[i][0]-Q[j][0],P[i][1]-Q[j][1]);if(gap<best.gap)best={gap,p:P[i],q:Q[j]}}return best}
+function bridge(P,Q){                            // balloons that do not touch, or hardly, get a neck between them
+ let {gap,p,q}=nearest(P,Q),size=Math.min(reach(P).size,reach(Q).size),h=size*.1,deep=size*.14,u=[(q[0]-p[0])/(gap||1),(q[1]-p[1])/(gap||1)],both=[...inside(P,Q),...inside(Q,P)]
+ if(both.length||gap<1){let a=area61(P),b=area61(Q),l=Math.hypot(b.x-a.x,b.y-a.y)||1;if(both.length)p=[0,1].map(i=>both.reduce((v,q)=>v+q[i],0)/both.length);u=[(b.x-a.x)/l,(b.y-a.y)/l];gap=0}
+ let at=(a,s)=>[p[0]+u[0]*a-u[1]*s,p[1]+u[1]*a+u[0]*s],pts=[]
+ for(let side of [1,-1])for(let i=0;i<=20;i++){let f=side>0?i/20:1-i/20;pts.push(at(-deep+(gap+2*deep)*f,side*h*(.55+1.1*(2*f-1)**2)))}
+ return turned(pts)}
+function shapes61(parts){let done=[]
+ for(let t of parts){let b=t.box?.pts.length?t.box:null;if(!b){done.push(null);continue}
+  let raw=outline61(b),out=shift(raw,atOf(t)),tail=tails(b,raw).map(v=>shift(v,atOf(t))),others=done.filter(v=>v&&v.b.kind!=='glow'&&v.b.kind!=='flash')
+  if(others.length&&b.kind!=='glow'&&b.kind!=='flash'&&!others.some(v=>meets(out,v.out,b.kind==='spike'||v.b.kind==='spike'?0:.07)))tail.push(bridge(others.reduce((a,v)=>nearest(v.out,out).gap<nearest(a.out,out).gap?v:a).out,out))
+  done.push({b,out,tail})}
+ return done}
 
 /* ---------- words ---------- */
 const cutter=new Intl.Segmenter('th',{granularity:'word'}),letters61=new Intl.Segmenter('th',{granularity:'grapheme'})
@@ -175,24 +198,26 @@ function wordPic(t){                             // {c: canvas, q: its pixels fo
  y.shadowColor='transparent'
  if(t.fill==='none'){y.save();y.globalCompositeOperation='destination-out';y.restore()}
  y.drawImage(body,0,0);return {c:all,q,size:a.size}}
-// The whole picture: {c, x, y} with x,y the place of its corner in the layer. null: too large. 0: nothing to show.
-function textPic(t){
- let b=t.box?.pts.length?t.box:null,words=t.content.trim()?wordPic(t):0;if(words===null||!words&&!b)return words
- let R={x:Infinity,y:Infinity,r:-Infinity,b:-Infinity},out,tail,at
- if(b){out=outline61(b);tail=tails(b,out);R=boxRoom(b,out,tail)}
- if(words){let w=words.c.width/words.q,h=words.c.height/words.q;at=[t.dx-w/2,t.dy-h/2,w,h];R={x:Math.min(R.x,at[0]),y:Math.min(R.y,at[1]),r:Math.max(R.r,at[0]+w),b:Math.max(R.b,at[1]+h)}}
+// The whole picture: {c, x, y} with x,y the place of its corner in the layer, size: that of the letters of "who". null: too large. 0: nothing to show.
+function textPic(t,who=t){
+ let parts=partsOf(t),boxes=shapes61(parts),R={x:Infinity,y:Infinity,r:-Infinity,b:-Infinity},draw=[],size=0,grow=v=>{R={x:Math.min(R.x,v.x),y:Math.min(R.y,v.y),r:Math.max(R.r,v.r),b:Math.max(R.b,v.b)}}
+ for(let p of parts){let words=p.content.trim()?wordPic(p):0;if(words===null)return null;if(!words)continue
+  let w=words.c.width/words.q,h=words.c.height/words.q,x=atOf(p)[0]+p.dx-w/2,y=atOf(p)[1]+p.dy-h/2;draw.push([words,x,y,w,h]);grow({x,y,r:x+w,b:y+h});if(p===who)size=words.size}
+ boxes=boxes.filter(Boolean);for(let v of boxes)grow(boxRoom(v.b,v.out,v.tail));if(!draw.length&&!boxes.length)return 0
  let x=Math.floor(R.x),y=Math.floor(R.y),w=Math.ceil(R.r)-x,h=Math.ceil(R.b)-y;if(tooBig(w,h))return null
- let c=canvas(w,h),k=ctx(c);k.translate(-x,-y);k.imageSmoothingQuality='high';if(b)drawBox(k,b,out,tail)
- if(words){if(words.q===1)k.drawImage(words.c,Math.round(at[0]),Math.round(at[1]));else k.drawImage(words.c,...at)}
- return {c,x,y,size:words?words.size:0}}
+ let c=canvas(w,h),k=ctx(c);k.translate(-x,-y);k.imageSmoothingQuality='high';if(boxes.length)drawBoxes(k,boxes)
+ for(let [v,...at] of draw){if(v.q===1)k.drawImage(v.c,Math.round(at[0]),Math.round(at[1]));else k.drawImage(v.c,...at)}
+ return {c,x,y,size}}
 function textTiles(l,{c,x:u,y:v}){l.tiles={}
  for(let i=Math.floor(u/T);i*T<u+c.width;i++)for(let j=Math.floor(v/T);j*T<v+c.height;j++){let k=i+','+j,tile=canvas();ctx(tile).drawImage(c,u-i*T,v-j*T);put(l.tiles,k,tile);trim(l,k)}}
 // Words without a balloon: the point that stays in place when they change is the middle, or the edge they are lined up on.
 function textPin(l,align){let b=bounds(l);return b?world(l,align==='left'?b.x:align==='right'?b.r:b.cx,b.cy):{x:l.x,y:l.y}}
 function textUnder(p){for(let i=d.layers.length-1;i>=0;i--){let l=d.layers[i],b=l.text&&l.visible&&bounds(l);if(!b)continue
- let q=local(l,p),m=6/z/l.s;if(l.text.box&&l.text.box.kind!=='flash'){let R=reach(l.text.box.pts);b=R}
- if(q.x>=b.x-m&&q.x<=b.r+m&&q.y>=b.y-m&&q.y<=b.b+m)return l}}
-const title61=t=>(t.box?'กล่อง: ':'ข้อความ: ')+(t.content.trim().replace(/\s+/g,' ').slice(0,24)||kinds61[t.box?.kind]?.name||'')
+ let q=local(l,p),m=6/z/l.s;if(l.text.box?partAt(l,p,m)>=0:q.x>=b.x-m&&q.x<=b.r+m&&q.y>=b.y-m&&q.y<=b.b+m)return l}}
+function partAt(l,p,m=0){let q=local(l,p),parts=partsOf(l.text),best=-1,near=Infinity
+ parts.forEach((t,i)=>{if(!t.box)return;let R=reach(t.box.pts),[x,y]=atOf(t),u=q.x-x,v=q.y-y,far=Math.hypot(u-(R.x+R.r)/2,v-(R.y+R.b)/2)/(R.size||1);if(u>=R.x-m&&u<=R.r+m&&v>=R.y-m&&v<=R.b+m&&far<near){near=far;best=i}})
+ return best}
+const title61=t=>(t.box?'กล่อง: ':'ข้อความ: ')+(partsOf(t).map(v=>v.content.trim()).join(' ').trim().replace(/\s+/g,' ').slice(0,24)||kinds61[t.box?.kind]?.name||'')
 
 /* ---------- controls, made from a list ---------- */
 const make61=(tag,set={},...kids)=>{let e=Object.assign(document.createElement(tag),set);e.append(...kids);return e}
@@ -271,28 +296,31 @@ const syncs61=[knobs($('letterPane'),letterKnobs,nowT,()=>textShow()),knobs($('e
 const knobSync=()=>syncs61.forEach(f=>f())
 function tab61(name){for(let b of $('textTabs').children){let on=b.dataset.pane===name;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);$(b.dataset.pane).hidden=!on}if(name==='fontPane')$('fontList').querySelector('.on')?.scrollIntoView({block:'nearest'})}
 for(let b of $('textTabs').children)b.onclick=()=>tab61(b.dataset.pane)
-function openText(l,p){
+function pickPart(i){let v=textNow;v.t=partsOf(v.all)[i];$('textWords').value=v.t.content;$('fontNow').textContent=v.t.font
+ let parts=partsOf(v.all);$('textParts').hidden=parts.length<2;$('textParts').replaceChildren(...parts.map((_,j)=>make61('button',{type:'button',textContent:'กล่อง '+(j+1),className:j===i?'on':'',onclick(){pickPart(j);$('textWords').focus()}})))
+ knobSync();lookRow();fontRows();textShow()}
+function openText(l,p,part){
  if(busyAI||g||exporting||document.querySelector('dialog[open]'))return
  if(l?.locked)return say('ข้อความนี้ล็อกอยู่ ปลดล็อกก่อน')
  let k=1,t
  // A layer that was made bigger or smaller gets letters of that size, so they are sharp again. Not with a mask: it belongs to the old size.
  if(l){if(!Object.keys(l.mask).length)k=l.s;t=scaleText(fullText(l.text),k)}
  else t=fullText({size:Math.max(12,Math.round(d.w*.035)),...memo61('text61'),color:color==='white'?'#ffffff':'#000000',content:''})
- textNow={id:l?.id,p,k,t,was:JSON.stringify(t)}
+ let i=l?part??(p?Math.max(0,partAt(l,p)):0):0;textNow={id:l?.id,p,k,all:t,t:partsOf(t)[i],was:JSON.stringify(t)}
  $('textTitle').textContent=!l?'ข้อความใหม่':t.box?'กล่องคำพูด':'แก้ข้อความ'
- $('textWords').value=t.content;$('fontNow').textContent=t.font;$('fontFind').value=''
- let tab=$('textTabs').querySelector('[data-pane=balloonPane]');tab.hidden=!t.box;tab61(t.box&&!t.content?'balloonPane':'fontPane')
- knobSync();lookRow();$('textDialog').showModal();loadFonts();fontRows();textShow();$('textWords').focus();if(l)$('textWords').select()}
+ $('fontFind').value=''
+ let tab=$('textTabs').querySelector('[data-pane=balloonPane]');tab.hidden=!t.box;tab61(t.box&&!textNow.t.content?'balloonPane':'fontPane')
+ $('textDialog').showModal();pickPart(i);loadFonts();$('textWords').focus();if(l)$('textWords').select()}
 function textShow(){if(!showing)showing=requestAnimationFrame(()=>{showing=0;if(!$('textDialog').open)return
- let t=textNow.t,v=$('textView'),x=ctx(v),c=textPic(t);x.clearRect(0,0,v.width,v.height);$('textOk').disabled=!c
+ let t=textNow.t,v=$('textView'),x=ctx(v),c=textPic(textNow.all,t);x.clearRect(0,0,v.width,v.height);$('textOk').disabled=!c
  $('textNote').textContent=c===null?'ใหญ่เกินไป ลดขนาดก่อน':c&&t.box&&t.fit==='shrink'&&c.size&&c.size<t.size-.5?'ย่อตัวอักษรเหลือ '+Math.round(c.size)+' ให้พอดีกล่อง':''
  if(c){let s=Math.min(1,v.width/c.c.width,v.height/c.c.height);x.imageSmoothingQuality='high';x.drawImage(c.c,(v.width-c.c.width*s)/2,(v.height-c.c.height*s)/2,c.c.width*s,c.c.height*s)}})}
 $('textWords').oninput=()=>{textNow.t.content=$('textWords').value;textShow()}
 $('textDialog').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();e.stopPropagation();$('textOk').click()}}
 on('textCancel',()=>$('textDialog').close())
-on('textOk',()=>{let {id,p,k,t,was}=textNow;t.content=t.content.replace(/\s+$/,'');let c=textPic(t);if(!c)return
+on('textOk',()=>{let {id,p,k,all:t,t:now,was}=textNow;for(let v of partsOf(t))v.content=v.content.replace(/\s+$/,'');let c=textPic(t);if(!c)return
  let l=id&&d.layers.find(v=>v.id===id);$('textDialog').close()
- let {content,box,dx,dy,color:_,...style}=t;memo61(box?'textBox61':'text61',style);if(box)keepLook(box)
+ let {content,box,dx,dy,color:_,at,more,...style}=now;memo61(box?'textBox61':'text61',style);if(box)keepLook(box)
  if(id&&!l)return say('ไม่พบข้อความนี้แล้ว')
  if(l){n=d.layers.indexOf(l);mode='';if(k===1&&JSON.stringify(t)===was)return refresh()
   edit(()=>{let a=textPin(l,t.align);if(l.name===title61(fullText(l.text)))l.name=title61(t);l.text=t;if(k!==1)l.s=1;textTiles(l,c);if(!box){let b=textPin(l,t.align);l.x+=a.x-b.x;l.y+=a.y-b.y}});return}
@@ -301,36 +329,43 @@ on('textOk',()=>{let {id,p,k,t,was}=textNow;t.content=t.content.replace(/\s+$/,'
 on('textEdit',()=>{if(L().text)openText(L())})
 on('textFlat',()=>{if(L().locked)return say('ข้อความนี้ล็อกอยู่ ปลดล็อกก่อน');edit(()=>{delete L().text})})
 C.onclick=()=>{let p=textAt;textAt=null;if(p&&['Text','Bubble'].includes(tool)){let l=textUnder(p);if(tool==='Text'||l)openText(l,p);else say('กดค้างแล้ววาดรูปกล่อง')}}
-C.ondblclick=e=>{if(tool!=='Move'||!d||busyAI||space)return;let l=textUnder(point(e));if(l)openText(l)}
+C.ondblclick=e=>{if(tool!=='Move'||!d||busyAI||space)return;let p=point(e),l=textUnder(p);if(l)openText(l,p)}
 
 /* ---------- balloon tool: draw it by hand ---------- */
 let look61={...box0,...memo61('box61')};if(!kinds61[look61.kind])look61.kind='round'
 const askWords=make61('input',{type:'checkbox',checked:memo61('ask61')!==false,onchange(){memo61('ask61',askWords.checked)}})
+const joinWith=make61('input',{type:'checkbox',checked:memo61('join61')!==false,onchange(){memo61('join61',joinWith.checked)}})
 const panel61=make61('div',{id:'bubbleOpts',hidden:true}),grid61=make61('div',{className:'kinds61'});panel61.append(grid61)
 const keepLook=b=>{let {pts,tail,tailKind,seed,...v}=b||look61;Object.assign(look61,v);memo61('box61',v);lookSync()}
 const lookSyncs=[kindGrid(grid61,()=>look61,()=>keepLook())],lookSync=()=>lookSyncs.forEach(f=>f())
-panel61.append(make61('label',{className:'ask61'},askWords,' พิมพ์ข้อความทันทีหลังวาด'));lookSyncs.push(knobs(panel61,lookKnobs,()=>look61,()=>memo61('box61',(({pts,tail,tailKind,seed,...v})=>v)(look61))));lookSync()
+panel61.append(make61('label',{className:'ask61'},askWords,' พิมพ์ข้อความทันทีหลังวาด'),make61('label',{className:'ask61'},joinWith,' วาดทับกล่องเดิมแล้วเชื่อมกัน'));lookSyncs.push(knobs(panel61,lookKnobs,()=>look61,()=>memo61('box61',(({pts,tail,tailKind,seed,...v})=>v)(look61))));lookSync()
 $('brushBar').after(panel61)
 {let sync=sync55;sync55=function(){sync();panel61.hidden=tool!=='Bubble'};let show=paint;paint=function(){show();boxOver()}}
-const tailAt=l=>l.text.box.tail||[0,reach(l.text.box.pts).b+22/z/l.s]
+const tailAt=(l,t)=>shift([t.box.tail||[0,reach(t.box.pts).b+22/z/l.s]],atOf(t))[0]
 const boxLayer=()=>{let l=d&&L();return tool==='Bubble'&&!busyAI&&l?.text?.box&&l.visible&&!l.locked?l:null}
 function startBox(e,p){
- let l=boxLayer(),h=l&&world(l,...tailAt(l));g={id:e.pointerId,x:e.offsetX,y:e.offsetY,box:[p]}
- if(h&&Math.hypot(h.x-p.x,h.y-p.y)*z<14)g.tail=l
+ let l=boxLayer(),near=q=>Math.hypot(q.x-p.x,q.y-p.y)*z<14,parts=l?partsOf(l.text):[];g={id:e.pointerId,x:e.offsetX,y:e.offsetY,box:[p]}
+ let i=parts.findIndex(t=>near(world(l,...tailAt(l,t))));if(i>=0)Object.assign(g,{tail:l,part:i})
+ else if(parts.length>1&&(i=parts.findIndex(t=>near(world(l,...atOf(t)))))>=0)Object.assign(g,{hold:l,part:i,line:shift(outline61(parts[i].box),atOf(parts[i])).map(q=>world(l,...q))})
  C.setPointerCapture(e.pointerId)}
 function moveBox(e){let list=e.getCoalescedEvents?.();for(let v of list?.length?list:[e])g.box.push(point(v));schedule()}
 function boxOver(){
  let l=boxLayer();if(!l&&!g?.box)return
  X.save();X.setTransform(z,0,0,z,ox,oy);X.lineJoin=X.lineCap='round';X.strokeStyle='#00a7a4'
- if(g?.box&&!g.tail){X.lineWidth=2.5/z;X.beginPath();for(let p of g.box)X.lineTo(p.x,p.y);X.stroke();X.lineWidth=1/z;X.setLineDash([5/z,4/z]);X.beginPath();X.moveTo(g.box.at(-1).x,g.box.at(-1).y);X.lineTo(g.box[0].x,g.box[0].y);X.stroke()}
- else if(l){let h=g?.tail?g.box.at(-1):world(l,...tailAt(l)),c=world(l,0,0);X.lineWidth=1.5/z;X.setLineDash([5/z,4/z]);if(g?.tail||l.text.box.tail){X.beginPath();X.moveTo(c.x,c.y);X.lineTo(h.x,h.y);X.stroke()}
-  X.setLineDash([]);X.fillStyle='#ffffff';X.lineWidth=2/z;X.beginPath();X.arc(h.x,h.y,7/z,0,7);X.fill();X.stroke();if(!l.text.box.tail){X.beginPath();X.moveTo(h.x-3/z,h.y);X.lineTo(h.x+3/z,h.y);X.moveTo(h.x,h.y-3/z);X.lineTo(h.x,h.y+3/z);X.stroke()}}
+ if(g?.box&&!g.tail&&!g.hold){X.lineWidth=2.5/z;X.beginPath();for(let p of g.box)X.lineTo(p.x,p.y);X.stroke();X.lineWidth=1/z;X.setLineDash([5/z,4/z]);X.beginPath();X.moveTo(g.box.at(-1).x,g.box.at(-1).y);X.lineTo(g.box[0].x,g.box[0].y);X.stroke()}
+ else if(g?.hold){let a=g.box[0],b=g.box.at(-1);X.lineWidth=2.5/z;X.beginPath();for(let q of g.line)X.lineTo(q.x+b.x-a.x,q.y+b.y-a.y);X.closePath();X.stroke()}
+ else if(l)partsOf(l.text).forEach((t,i,all)=>{let mine=g?.tail&&g.part===i,h=mine?g.box.at(-1):world(l,...tailAt(l,t)),c=world(l,...atOf(t));X.lineWidth=1.5/z;X.setLineDash([5/z,4/z]);if(mine||t.box.tail){X.beginPath();X.moveTo(c.x,c.y);X.lineTo(h.x,h.y);X.stroke()}
+  X.setLineDash([]);X.fillStyle='#ffffff';X.lineWidth=2/z;X.beginPath();X.arc(h.x,h.y,7/z,0,7);X.fill();X.stroke();if(!t.box.tail){X.beginPath();X.moveTo(h.x-3/z,h.y);X.lineTo(h.x+3/z,h.y);X.moveTo(h.x,h.y-3/z);X.lineTo(h.x,h.y+3/z);X.stroke()}
+  if(all.length>1){X.fillStyle='#00a7a4';X.fillRect(c.x-6/z,c.y-6/z,12/z,12/z);X.strokeStyle='#ffffff';X.strokeRect(c.x-6/z,c.y-6/z,12/z,12/z);X.strokeStyle='#00a7a4'}})
  X.restore()}
 function endBox(e){
  g.box.push(point(e));let v=g,pts=v.box.map(p=>[p.x,p.y]),R=reach(pts);g=null;schedule()
  if(Math.max(R.w,R.h)*z<6){if(!v.tail)textAt=v.box[0];return}
+ if(v.hold){let l=v.hold;if(!d.layers.includes(l))return
+  let a=local(l,v.box[0]),b=local(l,v.box.at(-1)),t=fullText(l.text),part=partsOf(t)[v.part],at=atOf(part);part.at=[tenth(at[0]+b.x-a.x),tenth(at[1]+b.y-a.y)]
+  let c=textPic(t);if(!c)return say('กล่องห่างกันเกินไป');edit(()=>{l.text=t;textTiles(l,c)});return}
  if(v.tail){let l=v.tail;if(!d.layers.includes(l))return
-  let q=local(l,v.box.at(-1)),t=fullText(l.text),b=t.box;b.tail=Math.hypot(q.x,q.y)>edgeTo(outline61(b),q.x,q.y)+4?[tenth(q.x),tenth(q.y)]:null;if(b.tail&&b.tailKind==='none')b.tailKind='point'
+  let q=local(l,v.box.at(-1)),t=fullText(l.text),part=partsOf(t)[v.part],b=part.box;q.x-=atOf(part)[0];q.y-=atOf(part)[1];b.tail=Math.hypot(q.x,q.y)>edgeTo(outline61(b),q.x,q.y)+4?[tenth(q.x),tenth(q.y)]:null;if(b.tail&&b.tailKind==='none')b.tailKind='point'
   let c=textPic(t);if(!c)return say('หางยาวเกินไป');edit(()=>{l.text=t;textTiles(l,c)});return}
  let kind=look61.kind,flat=edge61[kind],tip=null
  if(Math.min(R.w,R.h)<12)return say('วาดกล่องให้ใหญ่กว่านี้')
@@ -340,5 +375,27 @@ function endBox(e){
  if(flat){let r=reach(P);P=[[r.x,r.y],[r.r,r.y],[r.r,r.b],[r.x,r.b]]}
  let c=area61(P),b={...look61,pts:(flat?P:evenly(P,96)).map(p=>[tenth(p[0]-c.x),tenth(p[1]-c.y)]),tail:tip&&[tenth(tip[0]-c.x),tenth(tip[1]-c.y)],tailKind:'point',seed:1+Math.floor(Math.random()*1e6)}
  let t=fullText({size:Math.max(12,Math.round(d.w*.035)),...memo61('textBox61'),color:lum(b.fill)<.4&&b.alpha>50?'#ffffff':'#000000',content:'',box:b}),pic=textPic(t);if(!pic)return say('กล่องใหญ่เกินไป')
- let l=layer(title61(t));l.text=t;l.x=c.x;l.y=c.y;textTiles(l,pic);insert(l)
+ let l=layer(title61(t));l.text=t;l.x=c.x;l.y=c.y
+ let mine=joinWith.checked&&outlines(l)[0],m=mine&&d.layers.slice().reverse().find(v=>canJoin(v)&&outlines(v).some(o=>{let a=within(mine,o),b=within(o,mine);return a<1&&b<1&&(a||b||nearest(mine,o).gap<look61.line*3)}))
+ if(m&&joinTo(m,l)){if(askWords.checked)openText(m,null,m.text.more.length);return}
+ textTiles(l,pic);insert(l)
  if(askWords.checked)openText(l)}
+
+/* ---------- join and split ---------- */
+const canJoin=l=>l.text?.box&&l.visible&&!l.locked&&!Object.keys(l.mask).length
+const outlines=l=>partsOf(l.text).filter(t=>t.box).map(t=>shift(outline61(fullText(t).box),atOf(t)).map(p=>{let q=world(l,...p);return [q.x,q.y]}))
+function joinTo(l,m){                            // the balloons of m go into l and keep their place on the page
+ let t=fullText(l.text),to=p=>{let w=world(m,...p),q=local(l,w);return [q.x,q.y]}
+ let come=partsOf(fullText(m.text)).map(v=>{let at=atOf(v),mid=to(at),go=p=>{let q=to([at[0]+p[0],at[1]+p[1]]);return [tenth(q[0]-mid[0]),tenth(q[1]-mid[1])]},pts=v.box.pts.map(go),tail=v.box.tail&&go(v.box.tail)
+  delete v.more;delete v.at;scaleText(v,m.s/l.s);v.box.pts=pts;v.box.tail=tail;v.at=mid.map(tenth);return v})
+ t.more=[...(t.more||[]),...come];let c=textPic(t);if(!c){say('กล่องรวมใหญ่เกินไป');return false}
+ edit(()=>{let i=d.layers.indexOf(m);if(i>=0)d.layers.splice(i,1);n=d.layers.indexOf(l);mode='';l.name=title61(t);l.text=t;textTiles(l,c)});return true}
+on('textJoin',()=>{let l=L();if(!l.text?.box)return;if(!canJoin(l))return say('กล่องนี้ล็อก ซ่อน หรือมี Mask อยู่ จึงเชื่อมไม่ได้')
+ let mine=outlines(l),best=null,near=Infinity;for(let m of d.layers)if(m!==l&&canJoin(m))for(let o of outlines(m))for(let p of mine){let gap=meets(o,p)?0:nearest(o,p).gap;if(gap<near){near=gap;best=m}}
+ if(!best)return say('ไม่มีกล่องอื่นให้เชื่อม วาดอีกกล่องก่อน')
+ if(joinTo(l,best))say('เชื่อมกล่องแล้ว')})
+on('textSplit',()=>{let l=L();if(!l.text?.more?.length)return;if(!canJoin(l))return say('กล่องนี้ล็อก ซ่อน หรือมี Mask อยู่ จึงแยกไม่ได้')
+ let made=partsOf(fullText(l.text)).map(v=>{let [x,y]=atOf(v),w=world(l,x,y);delete v.more;delete v.at;let {tiles,mask,id,...rest}=l,m={...layer(title61(v)),...rest,name:title61(v),text:v,x:w.x,y:w.y};return [m,textPic(v)]})
+ if(made.some(v=>!v[1]))return say('แยกกล่องไม่ได้')
+ edit(()=>{n=d.layers.indexOf(l);mode='';for(let [m,c] of made)textTiles(m,c);d.layers.splice(n,1,...made.map(v=>v[0]))})})
+{let show=refresh;refresh=function(){show();let t=d&&L()?.text;$('textJoin').hidden=!t?.box;$('textSplit').hidden=!t?.more?.length}}
