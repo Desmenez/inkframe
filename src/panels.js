@@ -114,7 +114,7 @@ function sync62(){
  if(l){let P=l.panels,a=world(l,P.x,P.y),b=world(l,P.x+P.w,P.y);Object.assign(look62,{line:P.line,gap:P.gap,left:tenth(a.x),right:tenth(d.w-b.x)})}else Object.assign(look62,plain62,memo61('panel62'))
  knobs62();tools62.hidden=!l;splitH.disabled=splitV.disabled=joinB.disabled=!c||c.off;dropB.disabled=!c;aiB.disabled=!c||!!c.off;dropB.textContent=c?.off?'คืนช่อง':'ลบช่อง';joinB.classList.toggle('on',joining62)
  let many=c&&c.quads.length>1;splitH.textContent=many?'แยกช่องที่รวม':'ผ่าบน-ล่าง';splitV.hidden=!!many
- note62.textContent=!l?'กดแม่แบบเพื่อวางช่องตรงที่กำลังดูอยู่ หรือลากกรอบเองบนหน้า คลิกช่องที่วางไว้แล้วเพื่อปรับต่อ':joining62?'คลิกช่องข้างกันที่จะรวม':c?'ลากเส้นแบ่งเพื่อปรับขนาด ลากจุดปลายเส้นเพื่อทำเฉียง':'คลิกช่องเพื่อเลือก • ลากเส้นแบ่งเพื่อปรับขนาด • ลากจุดปลายเส้นเพื่อทำเฉียง'}
+ note62.textContent=!l?'กดแม่แบบเพื่อวางช่องตรงที่กำลังดูอยู่ หรือลากกรอบเองบนหน้า คลิกช่องที่วางไว้แล้วเพื่อปรับต่อ':joining62?'คลิกช่องข้างกันที่จะรวม':c?(l.panels.notes?.[c.id]?.picture?'ในช่องนี้: '+l.panels.notes[c.id].picture+' • ':'')+'ลากเส้นแบ่งเพื่อปรับขนาด ลากจุดปลายเส้นเพื่อทำเฉียง':'คลิกช่องเพื่อเลือก • ลากเส้นแบ่งเพื่อปรับขนาด • ลากจุดปลายเส้นเพื่อทำเฉียง'}
 let still62=0
 function setting62(k){
  let l=panelLayer();if(!l){memo61('panel62',{...look62});return}

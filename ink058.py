@@ -165,6 +165,89 @@ def generate(p):
             Image.open(root/'output'/file).convert('L').save(buf,'PNG')
             return 'data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode()
     raise TimeoutError()
+# ---------- panels from the script ----------
+# ask_ai is the only place that knows which AI reads the text: another one can be used by changing that function alone.
+TEXT_AI='gemma4_12b_int8_convrot.safetensors'
+asking={}
+def ask_ai(system,text,seed,job):
+    if TEXT_AI not in models('text_encoders'):raise RuntimeError('nomodel')
+    n=lambda cls,**x:{'class_type':cls,'inputs':x}
+    sampling={'sampling_mode':'on','sampling_mode.temperature':.6,'sampling_mode.top_k':64,'sampling_mode.top_p':.95,'sampling_mode.min_p':.05,'sampling_mode.repetition_penalty':1.0,'sampling_mode.presence_penalty':0.0,'sampling_mode.seed':seed}
+    g={'1':n('CLIPLoader',clip_name=TEXT_AI,type='stable_diffusion'),
+    '2':n('TextGenerateV2',clip=['1',0],prompt=text,system_prompt=system,max_length=2048,thinking=False,use_default_template=True,mtp='auto',**sampling),
+    '3':n('PreviewAny',source=['2',0])}
+    try:key=job['key']=api('prompt',{'prompt':g})['prompt_id']
+    except urllib.error.HTTPError as e:raise RuntimeError('ai failed') from e
+    except OSError as e:raise RuntimeError('ai wait') from e
+    for _ in range(900):
+        time.sleep(1)
+        if job['stop']:
+            tell_ai('queue',{'delete':[key]})
+            tell_ai('interrupt',{'prompt_id':key})
+            raise RuntimeError('stopped')
+        try:h=api('history/'+key).get(key)
+        except OSError:continue # busy loading the model
+        if h:
+            if '3' not in h['outputs']:raise RuntimeError('stopped' if job['stop'] else 'ai failed')
+            return h['outputs']['3']['text'][0]
+    tell_ai('interrupt',{'prompt_id':key})
+    raise RuntimeError('ai failed')
+def tell_ai(path,data): # these answer without text
+    try:api(path,data)
+    except (OSError,ValueError,RuntimeError):pass
+# The answer is short on purpose (this model writes 2-3 tokens a second here): spoken lines are named by number, so their words are never copied by the AI.
+PLAN_AI="""You are the storyboard editor of a black-and-white Thai manga / vertical webtoon. You split the given script into comic panels. Spoken lines in the script have a number: #1, #2, #3.
+
+Answer with one line of text for each panel and nothing else, in this form:
+size | visible characters | numbers of the spoken lines | picture
+
+Example:
+big | - | - | มุมกว้าง ตลาดกลางคืน คนเดินแน่น
+wide | มิน, ต้น | 1,2 | มินยื่นถุงขนมให้ต้น ต้นทำหน้างง
+small | ต้น | 3 | โคลสอัพตาต้นเบิกกว้าง
+small | - | - | ถุงขนมหล่นพื้น
+
+- size: "big" for a turning point, a new place or a strong moment (at most one in five panels), "wide" for normal panels, "small" for quick reactions, details and close-ups. Two "small" panels stand side by side, so use "small" in pairs.
+- visible characters: names as they are in the character list or the script, "-" when nobody is visible.
+- numbers: the spoken lines heard in this panel, "-" when it is silent. Every number of the script is used exactly once, in order. At most three in one panel: use more panels for a longer conversation and change the camera.
+- picture: in Thai, one short sentence of at most 15 words: camera, pose, expression. Only what can be drawn, no dialogue.
+
+Follow the order of the script. Do not add events that are not in the script; a silent panel for the place or a reaction is fine."""
+def read_panels(text): # every line in the asked form; whatever is around them is skipped
+    out=[]
+    for line in text.splitlines():
+        v=[x.strip() for x in line.strip().strip('|').split('|',3)]
+        size=re.sub('[^a-z]','',v[0].lower())
+        if len(v)<4 or size not in ('big','wide','small') or not v[3]:continue
+        who=[w.strip()[:120] for w in v[1].split(',') if w.strip(' -')][:12]
+        out.append(dict(size=size,who=who,lines=[int(n) for n in re.findall(r'\d{1,5}',v[2])][:40],picture=v[3][:2000]))
+    return out
+def plan(p):
+    global asking
+    if p['action']=='stop':
+        asking['stop']=True
+        return b'{}'
+    if p['action']!='ask':raise ValueError('action')
+    job=asking=dict(stop=False)
+    text=''
+    if p['plot'].strip():text+='Synopsis, only for understanding:\n'+p['plot'].strip()[:2000]+'\n\n'
+    cast=[c['name'].strip()+': '+' '.join(c['text'].split())[:300] for c in p['cast'] if c['name'].strip()][:30]
+    if cast:text+='Characters:\n'+'\n'.join(cast)+'\n\n'
+    if p['before'].strip():text+='The panels just before this part (already done, do not repeat them):\n'+p['before'].strip()[:800]+'\n\n'
+    text+='Script to split into panels:\n<<<\n'+p['script'].strip()[:6000]+'\n>>>'
+    while not lock.acquire(timeout=1): # one AI job at a time
+        if job['stop']:raise RuntimeError('stopped')
+    done=False
+    try:
+        for _ in range(2):
+            panels=read_panels(ask_ai(PLAN_AI,text,random.randrange(2**32),job))
+            if panels:break
+        else:raise RuntimeError('answer')
+        done=not p['last']
+        return json.dumps(dict(panels=panels),ensure_ascii=False).encode('utf8')
+    finally:
+        if not done:tell_ai('free',dict(unload_models=True,free_memory=True)) # the drawing AI needs the memory
+        lock.release()
 def export(data):
     import zipfile
     out=io.BytesIO()
@@ -959,6 +1042,7 @@ class Handler(BaseHTTPRequestHandler):
                     typ='application/zip'
                 elif self.path=='/generate':out=run(data)
                 elif self.path=='/repair':out=repair(data)
+                elif self.path=='/plan':out=plan(data)
                 elif self.path=='/ink':out=ink(data['raw'],data['level']).encode()
                 else:return self.send_error(404)
             elif self.path=='/alive':out=b'ok'

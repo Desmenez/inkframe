@@ -1,0 +1,9 @@
+/* Panels from the script, in the column next to the canvas */
+.planBar{display:flex;gap:4px;margin-bottom:10px}.planBar button{padding:7px 10px;white-space:nowrap}.planBar .planGo{margin-left:auto}body.u6 .planBar .planGo:not(:disabled),body.u6 .planPlace:not(:disabled){background:var(--ai);border-color:var(--ai);color:#241318;font-weight:600}
+.planBox button:disabled{opacity:.45;cursor:default}.planPlace{width:100%;padding:10px;margin-bottom:10px}
+.planBusy{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px;padding:10px;margin-bottom:10px;border:1px solid var(--ai);border-radius:8px}.planBusy small{grid-column:1/-1;color:var(--dim);font-size:12px}
+.planCard{padding:10px;margin-bottom:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}.planCard .padRow{align-items:center}.planCard .padRow b{white-space:nowrap}.planCard .padRow select{flex:1}.planCard>input{width:100%;margin-top:6px}
+.planCard textarea{display:block;field-sizing:content;line-height:1.55}.planTalk{margin-top:8px;padding-left:9px;border-left:3px solid var(--line)}.planTalk .padRow select{flex:0 0 84px}#padRoom .planTalk .padRow input{font-weight:400}
+.planMore{display:flex;gap:6px;margin-top:8px}.planMore button{padding:4px 9px;font-size:12.5px}
+.planWarn{margin:5px 0 0;font-size:12.5px;color:#ffd38a}.planBar+.planWarn{margin:0 0 10px}.planMiss{padding:9px 10px;margin-bottom:10px;border:1px solid #ffd38a88;border-radius:8px;font-size:13px}.planMiss p{margin:6px 0 0}.planMiss button{padding:2px 8px;font-size:12px}.planBack{margin:0 0 10px;color:var(--dim)}
+#padRoom .planBox .padField>textarea{min-height:calc(100vh - 240px)}

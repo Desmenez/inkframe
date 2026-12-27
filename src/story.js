@@ -49,7 +49,8 @@ async function showPad(open,part=padPart){
  if(!open)return padFlush()
  if(!now62())await padHost.fresh().catch(()=>{})
  let v=now62();if(padSide.hidden||padPart!==part)return
- padRoom.replaceChildren(v?padField(part==='script'?EP:v.story,part):padTag('p',{className:'padTell bad',textContent:'เปิดเนื้อเรื่องไม่ได้ ปิดแล้วเปิด INKFRAME ใหม่'}))}
+ if(v&&part==='script')return padRoom.replaceChildren(...planTop(padField(EP,part)))   // plan.js: the script and its panels
+ padRoom.replaceChildren(v?padField(v.story,part):padTag('p',{className:'padTell bad',textContent:'เปิดเนื้อเรื่องไม่ได้ ปิดแล้วเปิด INKFRAME ใหม่'}))}
 ready62.then(ok=>{if(ok)padResend();let part=localStorage.getItem('pad62');if(part)showPad(true,part)})
 
 /* ---------- back to the first page ---------- */
