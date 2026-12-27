@@ -242,6 +242,12 @@ def fonts():
 folder=root/'v058'/'project'
 folder.mkdir(exist_ok=True)
 doc=folder/'project.inkframe'
+storyfile=folder/'story.json'
+def episode(ep):
+    # One story has many episodes. Episode '1' is the project file of all work before episodes. Pictures are shared in this folder.
+    if ep=='1':return doc
+    if not re.fullmatch('[a-f0-9]{12}',ep):raise ValueError('episode')
+    return folder/f'ep-{ep}.inkframe'
 gate=threading.Lock()
 def read_doc(path):
     # Another program (antivirus, backup) can hold the file for a moment: that is not a damaged file.
@@ -261,10 +267,11 @@ def sound(k):
 def broken(k):
     try:return not sound(k)
     except OSError:return True
-def open_doc():
+def open_doc(ep='1'):
     # (project, from_backup). The backup is used when the main file is missing or damaged; no file is changed here.
     # A file that cannot be read now (locked by another program) is not damaged: 'locked' tells the page to try again.
     found=False
+    doc=episode(ep)
     for path in (doc,doc.with_suffix('.bak')):
         try:
             data=json.loads(read_doc(path))
@@ -277,13 +284,14 @@ def open_doc():
             print('cannot open',path.name,repr(e)[:200],file=sys.stderr)
     if found:raise ValueError('damaged')
     return None,False
-def store_canvas(data):
+def store_canvas(data,ep='1'):
     # Another program can also lock a file between reading and writing: the page keeps its work and tries again.
-    try:return write_canvas(data)
+    try:return write_canvas(data,ep)
     except PermissionError as e:raise ValueError('locked') from e
-def write_canvas(data):
+def write_canvas(data,ep='1'):
+    doc=episode(ep)
     with gate:
-        now,backup=open_doc()
+        now,backup=open_doc(ep)
         # A page that is newer than the backup had the project open before the main file was damaged: it may continue.
         if now and now['revision']!=data['revision'] and not (backup and data['revision']>now['revision']):
             # The same page wrote the current revision but never got the reply: it may continue.
@@ -317,25 +325,128 @@ def write_canvas(data):
                 tmp.replace(path)
         data['revision']+=1
         # After a recovery, skip the numbers the damaged files may have used: a tab still showing one must not match.
-        if backup:data['revision']+=1+len(list(folder.glob('project.damaged-*')))
+        if backup:data['revision']+=1+len(list(folder.glob(doc.stem+'.damaged-*')))
         tmp=doc.with_suffix('.tmp')
         tmp.write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
         if not doc.exists():pass
-        elif backup:doc.rename(folder/f'project.damaged-{datetime.datetime.now():%Y%m%d-%H%M%S-%f}.inkframe')
+        elif backup:doc.rename(folder/f'{doc.stem}.damaged-{datetime.datetime.now():%Y%m%d-%H%M%S-%f}.inkframe')
         else:
             # Not copied straight over the .bak: a lock in the middle would leave it empty.
-            spare=folder/'project.bak.tmp'
+            spare=doc.with_suffix('.bak.tmp')
             spare.write_bytes(read_doc(doc))
             spare.replace(doc.with_suffix('.bak'))
         tmp.replace(doc)
         return str(data['revision']).encode()
-def load_canvas():
+def load_canvas(ep='1'):
     # writer/seq/lost stay on the server: a page that sends the project back must not inherit them.
-    with gate:data,backup=open_doc()
+    with gate:data,backup=open_doc(ep)
+    if not data and ep!='1':raise ValueError('missing')
     if not data:return b'null'
     out={k:v for k,v in data.items() if k not in ('writer','seq','lost')}
     if backup:out['recovered']=True
     return json.dumps(out,ensure_ascii=False).encode()
+STORY_NAME='\u0e40\u0e23\u0e37\u0e48\u0e2d\u0e07\u0e17\u0e35\u0e48 '
+EPISODE_NAME='\u0e15\u0e2d\u0e19\u0e17\u0e35\u0e48 '
+def read_story():
+    # stories: id, name. items (episodes): id, name, story, thumb. chars: the shared characters. The drawings are never
+    # in here: when this file is lost, every episode that has a file comes back in its story, only the names are new.
+    out=None
+    for path in (storyfile,storyfile.with_suffix('.bak')):
+        try:
+            data=json.loads(read_doc(path))
+            for i in data['items']:episode(i['id']),i['name'].strip()
+            for c in data['chars']:c['id'],c['ep']
+            if 'stories' not in data:data['stories']=[dict(id='1',name=data.pop('name') or STORY_NAME+'1')] # the first form had one story
+            for v in data['stories']:v['id'],v['name'].strip()
+            out=data
+            break
+        except FileNotFoundError:pass
+        except OSError as e:raise ValueError('locked') from e
+        except (ValueError,KeyError,TypeError,AttributeError):print('cannot open',path.name,file=sys.stderr)
+    out=out or dict(stories=[],items=[],chars=[])
+    stories,items=out['stories'],out['items']
+    have={i['id'] for i in items}
+    files={p.stem[3:]:p.stat().st_ctime for p in folder.glob('ep-*') if re.fullmatch('ep-[a-f0-9]{12}\\.(inkframe|bak)',p.name)}
+    for ep in ['1',*sorted(files,key=files.get)]:
+        if ep in have:continue
+        try:home=str((open_doc(ep)[0] or {}).get('story') or '1')
+        except ValueError:home='1'
+        count=sum(i.get('story','1')==home for i in items)
+        items.append(dict(id=ep,story=home,name=EPISODE_NAME+str(count+1)))
+    for i in items:
+        i.setdefault('story','1')
+        if not any(v['id']==i['story'] for v in stories):stories.append(dict(id=i['story'],name=STORY_NAME+str(len(stories)+1)))
+    return out
+def show_story(s,**more):
+    items=[]
+    for i in s['items']:
+        try:saved=episode(i['id']).stat().st_mtime
+        except OSError:saved=0
+        items.append(dict(i,saved=saved))
+    return json.dumps(dict(s,items=items,**more),ensure_ascii=False).encode()
+def story(p=None):
+    try:return change_story(p)
+    except PermissionError as e:raise ValueError('locked') from e
+def new_episode(s,p):
+    # Page size as asked; slice height and character reference as in the last episode of the story.
+    if not (isinstance(p['w'],int) and 256<=p['w']<=8192 and isinstance(p['h'],int) and 256<=p['h']<=200000):raise ValueError('size')
+    last=next((i for i in reversed(s['items']) if i['story']==p['story'] and not i.get('trash')),None)
+    try:before=(open_doc(last['id'])[0] if last else None) or {}
+    except ValueError:before={}
+    layers=[dict(name=name,id=str(uuid.uuid4()),tiles={},mask={},x=0,y=0,s=1,r=0,fx=1,fy=1,alpha=100,blend='source-over',visible=True,locked=False,group='') for name in ('Background','Character','Effects')]
+    data=dict(w=p['w'],h=p['h'],slice=before.get('slice') or 1280,layers=layers,activeLayer=layers[1]['id'],revision=1,story=p['story'])
+    if any(c['id']==before.get('charRef') for c in s['chars']):data.update({k:before[k] for k in ('charRef','charBox','charPower') if k in before})
+    return data
+def change_story(p):
+    with gate:
+        s=read_story()
+        if p is None:return show_story(s)
+        action,stories,items=p['action'],s['stories'],s['items']
+        more={}
+        name=str(p.get('name') or '').strip()[:120]
+        if action in ('rename','move','trash','thumb'):
+            item=next((i for i in items if i['id']==p['id']),None)
+            if not item:raise ValueError('episode')
+        if action in ('title','bin','add'):
+            book=next((v for v in stories if v['id']==p['story' if action=='add' else 'id']),None)
+            if not book:raise ValueError('story')
+        if action=='story':
+            more['added']=uuid.uuid4().hex[:12]
+            stories.append(dict(id=more['added'],name=name or STORY_NAME+str(len(stories)+1)))
+        elif action=='title':book['name']=name or book['name']
+        elif action=='bin':book['trash']=bool(p['trash'])
+        elif action=='rename':item['name']=name or item['name']
+        elif action=='move':
+            # 'before': the episode it goes in front of; without it, the end.
+            items.remove(item)
+            items.insert(next((k for k,i in enumerate(items) if i['id']==p.get('before')),len(items)),item)
+        elif action=='trash':item['trash']=bool(p['trash']) # the file stays where it is, so it can always come back
+        elif action=='thumb':
+            if not p['thumb'].startswith('data:image/jpeg;base64,') or len(p['thumb'])>200000:raise ValueError('thumb')
+            item.update(thumb=p['thumb'],w=int(p['w']),h=int(p['h']))
+        elif action=='char':
+            char={k:p['char'][k] for k in ('id','name','tiles','mask','ep','box','power')}
+            for part in ('tiles','mask'):
+                for t in char[part].values():
+                    if not re.fullmatch('[a-f0-9]{64}',t['id']):raise ValueError('tile')
+            s['chars']=[c for c in s['chars'] if c['id']!=char['id']]+[char]
+        elif action=='add':
+            data=new_episode(s,p)
+            more['added']=uuid.uuid4().hex[:12]
+            path=episode(more['added'])
+            tmp=path.with_suffix('.tmp')
+            tmp.write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
+            tmp.replace(path)
+            items.append(dict(id=more['added'],story=p['story'],name=name or EPISODE_NAME.strip(),w=p['w'],h=p['h']))
+        else:raise ValueError('action')
+        tmp=storyfile.with_suffix('.tmp')
+        tmp.write_text(json.dumps(s,ensure_ascii=False),encoding='utf8')
+        if storyfile.exists():
+            spare=storyfile.with_suffix('.bak.tmp')
+            spare.write_bytes(read_doc(storyfile))
+            spare.replace(storyfile.with_suffix('.bak'))
+        tmp.replace(storyfile)
+        return show_story(s,**more)
 def slices(data):
     buf=io.BytesIO()
     with zipfile.ZipFile(buf,'w') as archive:
@@ -422,6 +533,8 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path=='/brushes':out=brushdb(data)
                 elif self.path=='/assets':out=assets(data)
                 elif self.path=='/canvas':out=store_canvas(data)
+                elif re.fullmatch('/canvas/[a-f0-9]{12}',self.path):out=store_canvas(data,self.path[8:])
+                elif self.path=='/story':out=story(data)
                 elif self.path=='/slices':out=slices(data);typ='application/zip'
                 elif self.path=='/cut':out=cut(data)
                 elif self.path=='/detail':out=detail(data)
@@ -440,11 +553,16 @@ class Handler(BaseHTTPRequestHandler):
                 else:return self.send_error(404)
             elif self.path=='/':
                 typ='text/html; charset=utf-8'
+                out=Path('v058/home.html').read_bytes()
+            elif re.fullmatch('/ep/(1|[a-f0-9]{12})',self.path):
+                typ='text/html; charset=utf-8'
                 out=Path('v058/index.html').read_bytes()
             elif self.path=='/ai':
                 typ='text/html; charset=utf-8'
                 out=Path('v058/ai.html').read_bytes()
             elif self.path=='/canvas':out=load_canvas()
+            elif re.fullmatch('/canvas/[a-f0-9]{12}',self.path):out=load_canvas(self.path[8:])
+            elif self.path=='/story':out=story()
             elif re.fullmatch('/tile/[a-f0-9]{64}',self.path):
                 typ='image/png'
                 out=(folder/(self.path[6:]+'.png')).read_bytes()

@@ -139,3 +139,6 @@ body.u6 #fontList button:hover{background:var(--up)}body.u6 #fontList button.on{
 #bubbleOpts .ask61{display:flex;justify-content:flex-start;align-items:center;gap:7px;margin:6px 0 8px}body.u6 #bubbleOpts .ask61 input{width:auto;flex:none;margin:0}#bubbleOpts .knob61>span{flex-basis:76px}
 @media(max-width:760px){#textDialog[open]{grid-template-columns:1fr;overflow:auto}#textLeft{max-height:none}#textView{height:200px;object-fit:contain}}
 #partDialog{max-width:94vw}#partDialog p{margin:6px 0 10px}#partView{display:block;margin:0 auto 12px;background:#fff;cursor:crosshair;touch-action:none}
+
+/* episodes */
+#storyBtn{max-width:240px;overflow:hidden;text-overflow:ellipsis}

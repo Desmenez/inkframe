@@ -1,0 +1,103 @@
+<!doctype html><html lang=th><meta charset=utf-8><meta name=viewport content="width=device-width"><title>INKFRAME</title>
+<style>
+:root{--draw:#c5f785;--bg:#1b1c1f;--panel:#25272b;--up:#30333a;--line:#3b3e45;--dim:#a9aeb8}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--bg);color:#eceef2;font:14px/1.45 'Segoe UI','Leelawadee UI',Tahoma,sans-serif}
+header{display:flex;align-items:center;gap:12px;height:56px;padding:0 28px;background:var(--panel);border-bottom:1px solid var(--line)}
+header b{font-size:16px;letter-spacing:.5px}header em{font-style:normal;color:var(--draw)}
+#note{flex:1;color:#ffd38a;text-align:right}
+main{max-width:1240px;margin:0 auto;padding:28px}
+button,input{font:inherit;color:inherit;background:var(--up);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+button{cursor:pointer}button:hover{border-color:var(--draw)}button:disabled{opacity:.35;cursor:default;border-color:var(--line)}
+:focus-visible{outline:2px solid var(--draw);outline-offset:2px}
+.main{background:var(--draw);border-color:var(--draw);color:#17190f;font-weight:600}
+#top{display:flex;align-items:center;gap:12px;margin-bottom:22px}#top h1{margin:0;font-size:24px;flex:1}#title{flex:1;font-size:22px;font-weight:600;background:none;border-color:transparent;padding:4px 8px}#title:hover,#title:focus{background:var(--up);border-color:var(--line)}
+#go{display:flex;align-items:center;gap:16px;width:100%;margin-bottom:28px;padding:12px 16px;text-align:left}#go img{width:54px;height:54px;object-fit:cover;object-position:top;border-radius:4px;background:#fff}#go span{flex:1}#go small{display:block;color:var(--dim)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:20px}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel)}.card.over{outline:2px dashed var(--draw)}
+.pic{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:3/4;padding:0;overflow:hidden;background:#fff;color:#777}
+.pic img{width:100%;height:100%;object-fit:cover;object-position:top}
+.pic i{position:absolute;left:8px;top:8px;min-width:26px;padding:2px 7px;border-radius:13px;background:#17190fd9;color:#fff;font-style:normal;font-weight:600}
+.card input{width:100%;margin-top:10px;padding:6px 8px;font-weight:600}.card small{display:block;margin:6px 2px 8px;color:var(--dim)}
+.row{display:flex;gap:5px}.row button{padding:5px 9px}.row button:first-child{flex:1}
+#empty{padding:60px 0;text-align:center;color:var(--dim)}
+#bin{margin-top:30px}#bin summary{cursor:pointer;color:var(--dim)}#gone div{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+dialog{width:min(420px,94vw);background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:12px;padding:22px}dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 14px;font-size:18px}dialog label{display:block;margin-bottom:12px;color:var(--dim)}dialog label input{display:block;width:100%;margin-top:4px;color:#eceef2}
+#size{display:grid;grid-template-columns:1fr 1fr;gap:12px}dialog menu{display:flex;justify-content:flex-end;gap:8px;margin:6px 0 0;padding:0}
+</style>
+<header><b>INK<em>FRAME</em></b><span id=note role=status></span></header>
+<main hidden>
+<div id=top><button id=back>‹ ทุกเรื่อง</button><h1 id=head>เรื่องของฉัน</h1><input id=title maxlength=120 aria-label="ชื่อเรื่อง" title="กดเพื่อเปลี่ยนชื่อเรื่อง"><button id=add class=main></button></div>
+<button id=go></button>
+<div id=grid></div><p id=empty></p>
+<details id=bin><summary></summary><div id=gone></div></details>
+</main>
+<dialog id=make><form><h2></h2><label>ชื่อ<input id=name maxlength=120 autocomplete=off></label>
+<div id=size><label>กว้าง (px)<input id=w type=number min=256 max=8192 required></label><label>สูง (px)<input id=h type=number min=256 max=200000 required></label></div>
+<menu><button type=button id=no>ยกเลิก</button><button class=main>สร้าง</button></menu></form></dialog>
+<script>
+// First page: stories > episodes (#<story id>) > the canvas (/ep/<id>).
+if(localStorage.getItem('send05'))location.replace('/ep/'+(localStorage.getItem('episode62')||'1')) // a picture sent from the AI page goes into the last episode
+const $=id=>document.getElementById(id),note=t=>$('note').textContent=t
+const make=(tag,props={},...kids)=>{let e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+let db,busy=false,drag=null
+const here=()=>db.stories.find(s=>s.id===location.hash.slice(1)&&!s.trash)
+const live=id=>db.items.filter(v=>v.story===id&&!v.trash)
+const when=t=>t?'แก้ล่าสุด '+new Date(t*1000).toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'ยังไม่ได้วาด'
+async function call(data){
+ let r=await fetch('/story',data&&{method:'POST',body:JSON.stringify(data)})
+ if(!r.ok)throw Error(r.statusText==='locked'?'ไฟล์ถูกโปรแกรมอื่นใช้อยู่ ลองใหม่อีกครั้ง':'ทำไม่สำเร็จ ลองใหม่อีกครั้ง')
+ db=await r.json();return db}
+async function act(data,then=draw){if(busy)return;busy=true;note('');try{let s=await call(data);then(s)}catch(e){console.error(e);note(e.message==='Failed to fetch'?'ติดต่อโปรแกรมไม่ได้ เปิด INKFRAME ใหม่':e.message)}finally{busy=false}}
+const open=id=>{location.href='/ep/'+id}
+function rename(input,action,v){input.value=v.name
+ input.onchange=()=>{let name=input.value.trim();if(!name){input.value=v.name;return}
+  // The page is not drawn again: a click on another button at the same moment must still arrive.
+  call({action,id:v.id,name}).then(()=>{v.name=name;note('')}).catch(e=>{input.value=v.name;note(e.message)})}
+ input.onkeydown=e=>{if(e.key==='Enter')input.blur()}}
+function card(v,{thumb,mark,info,action,go,buttons}){
+ let name=make('input',{maxLength:120,title:'กดเพื่อเปลี่ยนชื่อ'});name.setAttribute('aria-label','ชื่อ');rename(name,action,v)
+ let pic=make('button',{className:'pic',title:'เปิด '+v.name,onclick:go},thumb?make('img',{src:thumb,alt:'',draggable:false}):make('span',{textContent:'ยังไม่มีภาพ'}),...(mark?[make('i',{textContent:mark})]:[]))
+ return make('div',{className:'card'},pic,name,make('small',{textContent:info}),make('div',{className:'row'},make('button',{textContent:'เปิด',onclick:go}),...buttons))}
+function draw(){
+ let s=here(),grid=$('grid'),gone;document.querySelector('main').hidden=false
+ if(location.hash&&!s)history.replaceState(null,'','/')
+ $('back').hidden=$('title').hidden=!s;$('head').hidden=!!s;$('add').textContent=s?'＋ เพิ่มตอน':'＋ เรื่องใหม่';document.title=(s?s.name+' • ':'')+'INKFRAME'
+ let last=db.items.find(v=>v.id===localStorage.getItem('episode62')&&!v.trash),of=last&&db.stories.find(q=>q.id===last.story&&!q.trash)
+ $('go').hidden=!!s||!of
+ if(!s&&of){$('go').replaceChildren(...(last.thumb?[make('img',{src:last.thumb,alt:''})]:[]),make('span',{},make('small',{textContent:'ทำต่อจากครั้งก่อน'}),make('b',{textContent:of.name+' › '+last.name})),'เปิด ›');$('go').onclick=()=>open(last.id)}
+ if(s){rename($('title'),'title',s)
+  let list=live(s.id);gone=db.items.filter(v=>v.story===s.id&&v.trash)
+  grid.replaceChildren(...list.map((v,i)=>{
+   let e=card(v,{thumb:v.thumb,mark:String(i+1),info:when(v.saved),action:'rename',go:()=>open(v.id),buttons:[
+    make('button',{textContent:'◀',title:'เลื่อนไปก่อนหน้า',disabled:!i,onclick:()=>act({action:'move',id:v.id,before:list[i-1].id})}),
+    make('button',{textContent:'▶',title:'เลื่อนไปถัดไป',disabled:i===list.length-1,onclick:()=>act({action:'move',id:v.id,before:list[i+2]?.id})}),
+    make('button',{textContent:'ลบ',title:'ย้ายไปถังขยะ เอากลับมาได้',onclick:()=>act({action:'trash',id:v.id,trash:true})})]}),pic=e.firstChild
+   pic.draggable=true;pic.ondragstart=q=>{drag=v.id;q.dataTransfer.effectAllowed='move';q.dataTransfer.setData('text/plain',v.name)};pic.ondragend=()=>{drag=null}
+   e.ondragover=q=>{if(drag&&drag!==v.id){q.preventDefault();e.classList.add('over')}};e.ondragleave=()=>e.classList.remove('over')
+   e.ondrop=q=>{q.preventDefault();e.classList.remove('over');let id=drag;drag=null;if(!id||id===v.id)return
+    act({action:'move',id,before:list.findIndex(o=>o.id===id)<i?list[i+1]?.id:v.id})}
+   return e}))
+  $('empty').textContent=list.length?'':'เรื่องนี้ยังไม่มีตอน กด "＋ เพิ่มตอน" เพื่อเริ่มวาด'
+ }else{
+  let saved=q=>Math.max(0,...live(q.id).map(v=>v.saved||0)),list=db.stories.filter(q=>!q.trash).sort((a,b)=>saved(b)-saved(a));gone=db.stories.filter(q=>q.trash)
+  grid.replaceChildren(...list.map(q=>{let eps=live(q.id);return card(q,{thumb:eps.find(v=>v.thumb)?.thumb,info:eps.length+' ตอน'+(eps.length?' • '+when(saved(q)):''),action:'title',go:()=>{location.hash=q.id},buttons:[
+   make('button',{textContent:'ลบ',title:'ย้ายทั้งเรื่องไปถังขยะ เอากลับมาได้',onclick:()=>act({action:'bin',id:q.id,trash:true})})]})}))
+  $('empty').textContent=list.length?'':'ยังไม่มีเรื่อง กด "＋ เรื่องใหม่" เพื่อเริ่ม'}
+ $('empty').hidden=!$('empty').textContent
+ $('bin').hidden=!gone.length;$('bin').querySelector('summary').textContent='ถังขยะ ('+gone.length+')'
+ $('gone').replaceChildren(...gone.map(v=>make('div',{},make('span',{textContent:v.name}),make('button',{textContent:'เอากลับมา',onclick:()=>act({action:s?'trash':'bin',id:v.id,trash:false})}))))}
+function ask(){let s=here(),list=s&&live(s.id),last=list?.at(-1)
+ $('make').querySelector('h2').textContent=s?'เพิ่มตอน':'เรื่องใหม่';$('size').hidden=!s;$('w').disabled=$('h').disabled=!s
+ $('name').value=s?'ตอนที่ '+(list.length+1):'';$('name').placeholder=s?'':'เรื่องที่ '+(db.stories.length+1);$('w').value=last?.w||1600;$('h').value=last?.h||24000
+ $('make').showModal();$('name').select()}
+$('add').onclick=ask;$('no').onclick=()=>$('make').close();$('back').onclick=()=>{location.hash=''}
+$('make').querySelector('form').onsubmit=e=>{e.preventDefault();let s=here(),name=$('name').value.trim()
+ $('make').close()
+ if(s)act({action:'add',story:s.id,name:name||'ตอนที่ '+(live(s.id).length+1),w:+$('w').value,h:+$('h').value},r=>{draw();open(r.added)})
+ else act({action:'story',name:name||$('name').placeholder},r=>{location.hash=r.added;ask()})}
+window.onhashchange=()=>{if(db){note('');draw();scrollTo(0,0)}}
+window.addEventListener('pageshow',e=>{if(e.persisted)act()})
+act()
+</script></html>

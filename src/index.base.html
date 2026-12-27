@@ -211,11 +211,14 @@ function back(a,b){if(!a.length||g)return;b.push(snapshot());({d,n}=a.pop());mod
 on('undo',()=>back(undo,redo));on('redo',()=>back(redo,undo))
 async function post(path,data){let r=await fetch(path,{method:'POST',body:JSON.stringify(data)});if(!r.ok)throw Object.assign(Error(path),{reason:r.statusText});return r}
 async function encode(id){if(files.has(id))return files.get(id);let im=images.get(id);if(!im.toDataURL){let c=canvas();ctx(c).drawImage(im,0,0);im=c}let url=im.toDataURL(),bytes=Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0)),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');return {url,hash}}
+// The episode this page works on, fixed until the page is loaded again: a late save can never reach another episode.
+const EP=/^\/ep\/(1|[a-f0-9]{12})$/.exec(location.pathname)?.[1]||'1'
+const docPath=()=>EP==='1'?'/canvas':'/canvas/'+EP
 const saveWriter=uid();let saveSeq=0,saveRetry=2000,resend=false
 function save(){clearTimeout(timer);serial=serial.then(async()=>{if(!dirty)return;if(g){clearTimeout(timer);timer=setTimeout(save,650);return}let v=version,body=structuredClone(d),known=new Map();body.activeLayer=L().id;body.revision=rev;body.writer=saveWriter;body.seq=++saveSeq;body.files={}
 for(let l of [...body.layers,...(body.versions||[])])for(let map of [l.tiles,l.mask])for(let t of Object.values(map))if(t.id.includes('-')||resend&&images.has(t.id)){let id=t.id,obj=known.get(id)||await encode(id);known.set(id,obj);t.id=obj.hash;if(obj.url)body.files[obj.hash]=obj.url}
-rev=+(await (await post('/canvas',body)).text());for(let [id,obj] of known)files.set(id,{hash:obj.hash});saveRetry=2000;if(stuckFor==='readonly')$('recovery').close();stuckFor=''
-if(v===version){dirty=false;say('บันทึกแล้ว • '+rev)}}).catch(e=>{let [why,...bad]=(e.reason||'').split(' ');if(why==='revision')return say('บันทึกไม่ได้ • มีหน้าต่างอื่นบันทึกงานนี้แล้ว อย่าเพิ่งปิดหน้านี้')
+rev=+(await (await post(docPath(),body)).text());for(let [id,obj] of known)files.set(id,{hash:obj.hash});saveRetry=2000;if(stuckFor==='readonly')$('recovery').close();stuckFor=''
+if(v===version){dirty=false;say('บันทึกแล้ว • '+rev);globalThis.shareChar?.()}}).catch(e=>{let [why,...bad]=(e.reason||'').split(' ');if(why==='revision')return say('บันทึกไม่ได้ • มีหน้าต่างอื่นบันทึกงานนี้แล้ว อย่าเพิ่งปิดหน้านี้')
 console.error(e)
 if(why==='tile'){resend=true;files.clear() // a picture file is gone: send every picture this page still holds
 let gone=bad.filter(id=>!images.has(id)&&holders(id).length);if(gone.length)return stuck(gone)} // it holds none of these: trying again cannot help
@@ -504,7 +507,7 @@ out.at={x:b.x+(u-pad)/k,y:b.y+(v-pad)/k,k} // where the picture is in the layer'
 return out}
 async function charFor(src){
 if(!d.charRef)return null
-let l=d.layers.find(v=>v.id===d.charRef)
+let l=charLayer()
 if(!l)throw Error('เลเยอร์ตัวละครอ้างอิงถูกลบแล้ว • เลือกเลเยอร์ใหม่ หรือเลือก "ไม่ใช้"')
 if(l===src)throw Error('เลเยอร์นี้เป็นตัวละครอ้างอิงอยู่ • เลือกเลเยอร์ร่างอันใหม่ก่อนเจน')
 let c;try{c=await charImage(l,1024,d.charBox)}catch(e){throw e instanceof DOMException?Error('โหลดเลเยอร์ตัวละครอ้างอิงไม่ได้ • ลองใหม่'):e}
@@ -523,9 +526,12 @@ $('poseHint').textContent=has?'0 = ไม่ใช้หุ่น ลองเ�
 $('posePower').oninput=()=>{$('poseV').value=(+$('posePower').value).toFixed(2)}
 $('posePower').onchange=()=>edit(()=>{d.posePower=+$('posePower').value})
 let charKey=''
+// The reference is a layer of this episode, or a character that another episode of the story has shared.
+const charLayer=()=>d.charRef?d.layers.find(v=>v.id===d.charRef)||globalThis.sharedChars?.().find(v=>v.id===d.charRef):undefined
 function char60(){
-let s=$('char60'),l=d.layers.find(v=>v.id===d.charRef)
+let s=$('char60'),l=charLayer(),others=(globalThis.sharedChars?.()||[]).filter(v=>!d.layers.some(q=>q.id===v.id))
 s.replaceChildren(new Option('ไม่ใช้',''),...d.layers.filter(v=>v===l||Object.keys(v.tiles).length).reverse().map(v=>new Option(v.name,v.id)))
+if(others.length){let box=document.createElement('optgroup');box.label='ตัวละครจากตอนอื่น';box.append(...others.map(v=>new Option(v.name,v.id)));s.append(box)}
 if(d.charRef&&!l)s.append(new Option('เลเยอร์ถูกลบแล้ว • เลือกใหม่',d.charRef))
 s.value=d.charRef||'';$('charMore').hidden=!l;$('charPower').value=charPower60();$('charV').value=(+$('charPower').value).toFixed(2)
 $('charPart').textContent=d.charBox?'ใช้เฉพาะส่วนอยู่ • เปลี่ยน':'เลือกเฉพาะส่วน'
@@ -533,7 +539,7 @@ let key=l?JSON.stringify([l.id,l.tiles,l.mask,d.charBox]):'';if(key===charKey)re
 charKey=key;let t=$('charThumb'),x=ctx(t);x.clearRect(0,0,96,96)
 if(l)charImage(l,192,d.charBox).then(c=>{if(key!==charKey||!c)return
 let k=96/Math.max(c.width,c.height),w=c.width*k,h=c.height*k;x.fillStyle='white';x.fillRect(0,0,96,96);x.drawImage(c,(96-w)/2,(96-h)/2,w,h)}).catch(()=>{if(key===charKey)charKey=''})}
-$('char60').onchange=()=>{let id=$('char60').value;edit(()=>{if(id)d.charRef=id;else delete d.charRef;delete d.charBox});if(id){$('ref57').checked=false;$('power').disabled=true}plan57()}
+$('char60').onchange=()=>{let id=$('char60').value;edit(()=>{if(id)d.charRef=id;else delete d.charRef;delete d.charBox;let c=charLayer();if(c?.ep){if(c.box)d.charBox=c.box;d.charPower=c.power}});if(id){$('ref57').checked=false;$('power').disabled=true}plan57()}
 $('charPower').oninput=()=>{$('charV').value=(+$('charPower').value).toFixed(2)}
 $('charPower').onchange=()=>{edit(()=>{d.charPower=+$('charPower').value});plan57()}
 // Use only a part of the character reference: drag a box on its picture. d.charBox is in the reference layer's own px.
@@ -542,7 +548,7 @@ function partPaint(){let c=$('partView'),x=ctx(c),r=partRect;x.drawImage(partPic
 x.fillStyle='#0008';x.beginPath();x.rect(0,0,c.width,c.height);x.rect(r.x,r.y,r.r-r.x,r.b-r.y);x.fill('evenodd')
 x.strokeStyle='#ff5c7c';x.lineWidth=2*c.width/(c.clientWidth||c.width);x.strokeRect(r.x,r.y,r.r-r.x,r.b-r.y)}
 async function partOpen(){
-let l=d.layers.find(v=>v.id===d.charRef);if(!l||busyAI||g||$('partDialog').open)return
+let l=charLayer();if(!l||busyAI||g||$('partDialog').open)return
 let pic;try{pic=await charImage(l,1024)}catch(e){return showAI(e instanceof DOMException?'โหลดเลเยอร์ตัวละครอ้างอิงไม่ได้ • ลองใหม่':e.message)}
 if(!pic)return showAI('เลเยอร์ตัวละครอ้างอิงว่าง • เลือกเลเยอร์ที่มีภาพ')
 if(l.id!==d.charRef||busyAI||$('partDialog').open)return
@@ -1052,7 +1058,7 @@ for(let y=0;y<h;y+=step){say('Export '+(out.length+1)+' / '+Math.ceil(h/step));l
 let waits=render(...args);if(waits.length){await Promise.all(waits);render(...args)}
 let url=c.toDataURL();if(url==='data:,')throw Error('PNG');out.push(url);c.width=1;await new Promise(r=>setTimeout(r,1))}
 if(single)download(out[0],'layer.png')
-else{let url=URL.createObjectURL(await (await post('/slices',out)).blob());download(url,'webtoon.zip');setTimeout(()=>URL.revokeObjectURL(url),60000)}
+else{let url=URL.createObjectURL(await (await post('/slices',out)).blob());download(url,'webtoon'+(globalThis.episodeName?.()||'')+'.zip');setTimeout(()=>URL.revokeObjectURL(url),60000)}
 say('ส่งออกแล้ว')}catch(e){say('ส่งออกไม่ได้ '+e.message)}finally{document.body.inert=false;exporting=false}}
 on('png',()=>output(true));on('export',()=>output(false))
 const libraryDialog=$('library'),cats=['ตัวละคร','ฉากหลัง','วัตถุ','เอฟเฟกต์','เส้นร่าง','อื่น ๆ']
@@ -1220,7 +1226,8 @@ fetch('/brushes').then(r=>r.json()).then(v=>{db=v;ready56=true;quick56()}).catch
 on('recoveryOk',()=>$('recovery').close())
 function alert59(title,text){$('recoveryTitle').textContent=title;$('recoveryText').textContent=text;if(!$('recovery').open)$('recovery').showModal()}
 async function init(){
-let r=await fetch('/canvas');if(!r.ok)throw Object.assign(Error('/canvas'),{reason:r.statusText})
+let r=await fetch(docPath())
+if(!r.ok)throw Object.assign(Error(docPath()),{reason:r.statusText})
 let saved=await r.json(),recovered=saved?.recovered;delete saved?.recovered
 d=saved||{w:1600,h:24000,slice:1280,layers:[layer('Background'),layer('Character'),layer('Effects')],revision:0};rev=d.revision;n=d.layers.findIndex(l=>l.id===d.activeLayer);if(n<0)n=Math.min(1,d.layers.length-1)
 C.width=C.parentNode.clientWidth;C.height=C.parentNode.clientHeight;fit();choose('G-Pen');say('พร้อมวาด • Free Canvas')
@@ -1229,6 +1236,7 @@ let src=localStorage.getItem('send05');if(src){let a=JSON.parse(src);await addIm
 function start(again){return init().catch(e=>{console.error(e)
 if(e.reason==='locked'){setTimeout(start,3000,true);say('เปิดงานไม่ได้ชั่วคราว • ไฟล์งานถูกโปรแกรมอื่นใช้อยู่ กำลังลองใหม่เอง')
 if(!again)alert59('ยังเปิดงานไม่ได้','ไฟล์งานถูกโปรแกรมอื่นใช้อยู่ เช่น โปรแกรมสำรองข้อมูลหรือสแกนไวรัส ไฟล์งานไม่ได้ถูกแก้หรือลบ โปรแกรมจะลองเปิดใหม่เองทุก 3 วินาที ถ้ารอนานแล้วยังไม่เปิด ให้ปิดโปรแกรมที่ใช้ไฟล์นี้อยู่');return}
+if(e.reason==='missing')return say('ไม่พบไฟล์ของตอนนี้ • กดปุ่ม ‹ มุมซ้ายบนเพื่อกลับหน้าแรก')
 if(e.reason!=='damaged')return say('เปิดงานไม่ได้ กรุณาโหลดหน้าใหม่')
 say('เปิดงานไม่ได้ • ไฟล์งานและไฟล์สำรองเสีย');alert59('เปิดงานไม่ได้','ไฟล์งานและไฟล์สำรองเปิดไม่ได้ทั้งคู่ โปรแกรมไม่ได้เขียนทับหรือลบไฟล์ใด อย่าลบไฟล์ใน Workspace\\v058\\project และให้ผู้ดูแลตรวจไฟล์ก่อนใช้งานต่อ')})}
 start()

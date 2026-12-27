@@ -500,7 +500,7 @@ async def go(tmp, damage, only):
         async with aiohttp.ClientSession() as web:
             async with web.get(f'http://127.0.0.1:{port_file.read_text().split()[0]}/json') as r: url = next(t['webSocketDebuggerUrl'] for t in await r.json() if t['type'] == 'page')
             async with web.ws_connect(url, max_msg_size=0) as ws:
-                p = Page(ws); reader = asyncio.ensure_future(p.listen()); await p('Runtime.enable'); await p('Page.enable'); await p.size(1500, 1000); k = Ink(p, s, f'http://127.0.0.1:{port}/')
+                p = Page(ws); reader = asyncio.ensure_future(p.listen()); await p('Runtime.enable'); await p('Page.enable'); await p.size(1500, 1000); k = Ink(p, s, f'http://127.0.0.1:{port}/ep/1')
                 for name, f in checks:
                     if only and not any(o in name for o in only): continue
                     p.errors.clear()
