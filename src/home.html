@@ -29,12 +29,16 @@ dialog h2{margin:0 0 14px;font-size:18px}dialog label{display:block;margin-botto
 #safe.warn{color:#ffd38a;border-color:#ffd38a}#keep{width:min(620px,94vw)}#keep h3{margin:20px 0 8px;font-size:15px}#keep p{margin:0 0 10px;overflow-wrap:anywhere}#keep p.bad,#told{color:#ffd38a}#keep p small{display:block;color:var(--dim)}
 #folders,#eps{max-height:38vh;overflow:auto;margin:8px 0 12px;border:1px solid var(--line);border-radius:6px}#folders button{display:block;width:100%;text-align:left;border-width:0 0 1px;border-radius:0;background:none}#folders button:hover{background:var(--up)}
 #eps div{display:flex;align-items:center;gap:10px;padding:7px 10px;border-bottom:1px solid var(--line)}#eps img,#eps i{width:34px;height:44px;object-fit:cover;object-position:top;border-radius:3px;background:#fff}#eps span{flex:1}#eps small{display:block;color:var(--dim)}
+#views{display:flex;gap:4px;margin-bottom:22px;border-bottom:1px solid var(--line)}#views button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--dim);font-size:16px;padding:8px 18px}#views button.on{border-color:var(--draw);color:#eceef2;font-weight:600}
+#words{max-width:900px;margin:0 auto}#words h2{margin:34px 0 10px;font-size:18px}#words h2:first-child{margin-top:0}#words h3{display:flex;align-items:center;justify-content:space-between;margin:22px 0 8px;font-size:15px}#words h3 button{font-weight:400;padding:5px 12px}#words{font-size:15px}
+/*PADCSS*/
 dialog menu{display:flex;justify-content:flex-end;gap:8px;margin:6px 0 0;padding:0}
 </style>
 <header><b>INK<em>FRAME</em></b><span id=note role=status></span><button id=safe hidden></button></header>
 <main hidden>
 <div id=top><button id=back>‹ ทุกเรื่อง</button><h1 id=head>เรื่องของฉัน</h1><input id=title maxlength=120 aria-label="ชื่อเรื่อง" title="กดเพื่อเปลี่ยนชื่อเรื่อง"><button id=zip>ส่งออก ZIP</button><button id=add class=main></button></div>
 <button id=go></button>
+<div id=views><button id=seeEps>ตอน</button><button id=seeWords>เนื้อเรื่อง</button></div><div id=words hidden></div>
 <div id=grid></div><p id=empty></p>
 <details id=bin><summary></summary><div id=gone></div></details>
 </main>
@@ -56,15 +60,17 @@ if(localStorage.getItem('send05'))location.replace('/ep/'+(localStorage.getItem(
 const $=id=>document.getElementById(id),note=t=>$('note').textContent=t
 const make=(tag,props={},...kids)=>{let e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
 let db,busy=false,drag=null
-const here=()=>db.stories.find(s=>s.id===location.hash.slice(1)&&!s.trash)
+const here=()=>db.stories.find(s=>s.id===location.hash.slice(1).split('/')[0]&&!s.trash) // #<story>/words is the text of the story
 const live=id=>db.items.filter(v=>v.story===id&&!v.trash)
 const when=t=>t?'แก้ล่าสุด '+new Date(t*1000).toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'ยังไม่ได้วาด'
-async function call(data){
+let line=Promise.resolve()                      // one at a time, so an old answer never replaces a newer one
+const call=data=>line=line.catch(()=>{}).then(()=>callNow(data))
+async function callNow(data){
  let r=await fetch('/story',data&&{method:'POST',body:JSON.stringify(data)})
- if(!r.ok)throw Error({locked:'ไฟล์ถูกโปรแกรมอื่นใช้อยู่ ลองใหม่อีกครั้ง',action:'ปิด INKFRAME แล้วเปิดใหม่ก่อน จึงใช้ปุ่มนี้ได้',missing:'ตอนนี้ยังไม่ได้วาด',damaged:'เปิดไฟล์ของตอนนี้ไม่ได้'}[r.statusText]||'ทำไม่สำเร็จ ลองใหม่อีกครั้ง')
+ if(!r.ok)throw Object.assign(Error({locked:'ไฟล์ถูกโปรแกรมอื่นใช้อยู่ ลองใหม่อีกครั้ง',action:'ปิด INKFRAME แล้วเปิดใหม่ก่อน จึงใช้ปุ่มนี้ได้',missing:'ตอนนี้ยังไม่ได้วาด',damaged:'เปิดไฟล์ของตอนนี้ไม่ได้'}[r.statusText]||'ทำไม่สำเร็จ ลองใหม่อีกครั้ง'),{reason:r.statusText})
  db=await r.json();return db}
 async function act(data,then=draw){if(busy)return;busy=true;note('');try{let s=await call(data);then(s)}catch(e){console.error(e);note(e.message==='Failed to fetch'?'ติดต่อโปรแกรมไม่ได้ เปิด INKFRAME ใหม่':e.message)}finally{busy=false}}
-const open=id=>{location.href='/ep/'+id}
+const open=async id=>{await padFlush();location.href='/ep/'+id}
 function rename(input,action,v){input.value=v.name
  input.onchange=()=>{let name=input.value.trim();if(!name){input.value=v.name;return}
   // The page is not drawn again: a click on another button at the same moment must still arrive.
@@ -78,6 +84,8 @@ function draw(){
  let s=here(),grid=$('grid'),gone;document.querySelector('main').hidden=false
  if(location.hash&&!s)history.replaceState(null,'','/')
  $('back').hidden=$('title').hidden=!s;$('zip').hidden=!s||!live(s.id).length;$('head').hidden=!!s;$('add').textContent=s?'＋ เพิ่มตอน':'＋ เรื่องใหม่';document.title=(s?s.name+' • ':'')+'INKFRAME'
+ let words=!!s&&location.hash.endsWith('/words');$('views').hidden=!s;$('words').hidden=!words;$('grid').hidden=words;$('seeEps').className=words?'':'on';$('seeWords').className=words?'on':'';if(words)$('zip').hidden=true;$('add').hidden=words
+ if(words)write(s)
  let last=db.items.find(v=>v.id===localStorage.getItem('episode62')&&!v.trash),of=last&&db.stories.find(q=>q.id===last.story&&!q.trash)
  $('go').hidden=!!s||!of
  if(!s&&of){$('go').replaceChildren(...(last.thumb?[make('img',{src:last.thumb,alt:''})]:[]),make('span',{},make('small',{textContent:'ทำต่อจากครั้งก่อน'}),make('b',{textContent:of.name+' › '+last.name})),'เปิด ›');$('go').onclick=()=>open(last.id)}
@@ -101,9 +109,19 @@ function draw(){
   grid.replaceChildren(...list.map(q=>{let eps=live(q.id);return card(q,{thumb:eps.find(v=>v.thumb)?.thumb,info:eps.length+' ตอน'+(eps.length?' • '+when(saved(q)):''),action:'title',go:()=>{location.hash=q.id},buttons:[
    make('button',{textContent:'ลบ',title:'ย้ายทั้งเรื่องไปถังขยะ เอากลับมาได้',onclick:()=>act({action:'bin',id:q.id,trash:true})})]})}))
   $('empty').textContent=list.length?'':'ยังไม่มีเรื่อง กด "＋ เรื่องใหม่" เพื่อเริ่ม'}
- $('empty').hidden=!$('empty').textContent
- $('bin').hidden=!gone.length;$('bin').querySelector('summary').textContent='ถังขยะ ('+gone.length+')'
+ $('empty').hidden=words||!$('empty').textContent
+ $('bin').hidden=words||!gone.length;$('bin').querySelector('summary').textContent='ถังขยะ ('+gone.length+')'
  $('gone').replaceChildren(...gone.map(v=>make('div',{},make('span',{textContent:v.name}),make('button',{textContent:'เอากลับมา',onclick:()=>act({action:s?'trash':'bin',id:v.id,trash:false})}))))}
+/* ---------- the text of the story ---------- */
+/*PAD*/
+padHost={db:()=>db,send:call,fresh:()=>call()}
+$('words').onkeydown=padKeys
+function write(s){let list=live(s.id)
+ $('words').replaceChildren(make('h2',{textContent:'เรื่องย่อ'}),padField(s.id,'plot'),make('h2',{textContent:'ตัวละคร'}),padField(s.id,'cast'),make('h2',{textContent:'บทแต่ละตอน'}),
+  ...list.flatMap((v,i)=>[make('h3',{},(i+1)+'. '+v.name,make('button',{textContent:'วาดตอนนี้ ›',onclick:()=>open(v.id)})),padField(v.id,'script')]),
+  ...(list.length?[]:[make('p',{className:'padTell',textContent:'ยังไม่มีตอน ไปที่ "ตอน" แล้วกด "＋ เพิ่มตอน" ก่อน'})]))}
+$('seeEps').onclick=()=>{padFlush();location.hash=here().id};$('seeWords').onclick=()=>{location.hash=here().id+'/words'}
+
 function ask(){let s=here(),list=s&&live(s.id),last=list?.at(-1)
  $('make').querySelector('h2').textContent=s?'เพิ่มตอน':'เรื่องใหม่';$('size').hidden=!s;$('w').disabled=$('h').disabled=!s
  $('name').value=s?'ตอนที่ '+(list.length+1):'';$('name').placeholder=s?'':'เรื่องที่ '+(db.stories.length+1);$('w').value=last?.w||1600;$('h').value=last?.h||24000
@@ -201,7 +219,7 @@ async function inside(){$('eps').replaceChildren();$('whole').hidden=true
  let copy=$('copies').value,s=await ask4({action:'open',copy}),tail=' (สำรอง '+copyTime(copy)+')';$('whole').hidden=false
  $('eps').replaceChildren(...s.items.map(v=>make('div',{},v.thumb?make('img',{src:v.thumb,alt:''}):make('i'),make('span',{textContent:v.name},make('small',{textContent:(s.stories.find(q=>q.id===v.story)?.name||'')+' • '+when(v.saved)})),
   make('button',{textContent:'เอากลับมา',title:'เพิ่มเป็นตอนใหม่ ไม่ทับตอนปัจจุบัน',onclick:()=>doing('กำลังเอากลับมา…',async()=>{
-   db=await ask4({action:'restore',copy,id:v.id,tail});if(location.hash.slice(1)!==db.story)location.hash=db.story;draw()
+   db=await ask4({action:'restore',copy,id:v.id,tail});if(here()?.id!==db.story)location.hash=db.story;draw()
    return 'เพิ่ม "'+v.name+tail+'" แล้ว ตอนเดิมไม่ถูกแก้'+(db.lost?' • ภาพหาย '+db.lost+' ชิ้น':'')})}))))}
 $('safe').onclick=()=>{$('told').textContent='';$('pick').hidden=$('past').hidden=true;$('keep').showModal();doing('',async()=>{await keepState();return kept.dir?copies():browse('')})}
 $('now').onclick=()=>doing('กำลังสำรอง…',async()=>{try{await keepState({action:'now'})}catch(e){await keepState();throw e}await copies();return 'สำรองแล้ว'})
@@ -215,5 +233,5 @@ const watchBackup=()=>{if(!document.hidden&&!$('keep').open)keepState().catch(()
 watchBackup();setInterval(watchBackup,60000)
 window.onhashchange=()=>{if(db){note('');draw();scrollTo(0,0)}}
 window.addEventListener('pageshow',e=>{if(e.persisted)act()})
-act()
+act().then(()=>{if(db)padResend()})
 </script></html>

@@ -9,7 +9,7 @@ function episodeName(){let v=now62(),b=book62();return v&&b?' - '+(b.name+' - '+
 const storyBtn=Object.assign(document.createElement('button'),{id: 'storyBtn',textContent:'‹ หน้าแรก',title:'บันทึกแล้วกลับไปหน้ารวมของเรื่อง'})
 $('save').before(storyBtn)
 function name62(){let v=now62(),b=book62();if(v&&b){storyBtn.textContent='‹ '+b.name+' / '+v.name;document.title=v.name+' • '+b.name+' • INKFRAME'}}
-function send62(data){return wait62=wait62.catch(()=>{}).then(async()=>{let s=await (await post('/story',data)).json();story62=s;name62();if(d)char60();return s})}
+function send62(data,quiet){return wait62=wait62.catch(()=>{}).then(async()=>{let s=await (await post('/story',data)).json();story62=s;name62();if(d&&!quiet)char60();return s})}
 const ready62=fetch('/story').then(async r=>{if(!r.ok)throw Object.assign(Error('/story'),{status:r.status});story62=await r.json();name62();if(d)char60();if(now62())localStorage.setItem('episode62',EP);return true}).catch(e=>{console.error(e);return false})
 
 window.addEventListener('pageshow',e=>{if(e.persisted&&!dirty)location.reload()})   // the Back button must not show an old state
@@ -35,6 +35,23 @@ async function thumb62(){
   let thumb=c.toDataURL('image/jpeg',.75);let v=now62();if(v&&(v.thumb!==thumb||v.w!==d.w||v.h!==d.h))await send62({action:'thumb',id:EP,thumb,w:d.w,h:d.h})}
  catch(e){console.error(e)}}                     // only a preview: never stops the work
 
+/* ---------- the story next to the canvas (pad.js) ---------- */
+padHost={db:()=>story62,send:data=>send62(data,true),fresh:()=>wait62=wait62.catch(()=>{}).then(async()=>{let r=await fetch('/story');if(!r.ok)throw Error('/story');story62=await r.json();name62()})}
+const padSide=padTag('aside',{id: 'padSide',hidden:true,onkeydown:padKeys}),padRoom=padTag('div',{id: 'padRoom'})
+const padBtn=padTag('button',{id: 'padBtn',textContent:'เนื้อเรื่อง',title:'บท เรื่องย่อ และตัวละคร ข้างหน้าวาด',onclick:()=>showPad(padSide.hidden)})
+const padTabs=Object.entries({script:'บทตอนนี้',plot:'เรื่องย่อ',cast:'ตัวละคร'}).map(([part,textContent])=>padTag('button',{textContent,value:part,onclick:()=>showPad(true,part)}))
+padSide.append(padTag('div',{className:'padHead'},...padTabs,padTag('button',{textContent:'×',title:'ปิด',onclick:()=>showPad(false)})),padRoom)
+right.before(padSide);$('lib').before(padBtn)
+let padPart='script'
+async function showPad(open,part=padPart){
+ padPart=part;padSide.hidden=!open;padBtn.className=open?'on':'';document.body.classList.toggle('pad62',open);localStorage.setItem('pad62',open?part:'')
+ for(let b of padTabs)b.className=b.value===part?'on':''
+ if(!open)return padFlush()
+ if(!now62())await padHost.fresh().catch(()=>{})
+ let v=now62();if(padSide.hidden||padPart!==part)return
+ padRoom.replaceChildren(v?padField(part==='script'?EP:v.story,part):padTag('p',{className:'padTell bad',textContent:'เปิดเนื้อเรื่องไม่ได้ ปิดแล้วเปิด INKFRAME ใหม่'}))}
+ready62.then(ok=>{if(ok)padResend();let part=localStorage.getItem('pad62');if(part)showPad(true,part)})
+
 /* ---------- back to the first page ---------- */
 let leaving62=false
 storyBtn.onclick=async()=>{
@@ -42,6 +59,7 @@ storyBtn.onclick=async()=>{
  if(g||brushEdit||leaving62)return
  leaving62=true
  try{
+  await padFlush()                                 // text that cannot be saved stays in the browser as a draft
   if(!await ready62)await fetch('/story').then(async r=>{if(r.ok)story62=await r.json()}).catch(()=>{})
   if(!story62?.stories)return alert59('ต้องเปิดโปรแกรมใหม่ก่อน','หน้าแรกต้องใช้ส่วนใหม่ของโปรแกรม กดบันทึก ปิด INKFRAME แล้วเปิดใหม่ งานเดิมอยู่ครบ')
   if(d){await save();if(dirty)return                  // the status line says why it could not be saved

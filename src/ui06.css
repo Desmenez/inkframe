@@ -3,6 +3,12 @@ body.u6{--draw:#c5f785;--ai:#ff9db2;--g:var(--draw);--bg:#1b1c1f;--panel:#25272b
  background:var(--bg);font:13px/1.4 'Segoe UI','Leelawadee UI',Tahoma,sans-serif;grid-template-rows:50px minmax(0,1fr) 28px}
 body.u6:not(.focus){grid-template-columns:284px minmax(0,1fr) 276px}
 body.u6 [hidden]{display:none!important}
+body.u6.pad62:not(.focus){grid-template-columns:284px minmax(0,1fr) 340px 276px}body.focus #padSide{display:none}
+body.u6>aside#padSide{display:flex;flex-direction:column;padding:0;overflow:hidden;background:var(--panel);border-left:1px solid var(--line)}
+.padHead{display:flex;flex:none;background:var(--bg)}.padHead button{flex:1;height:46px;padding:0 4px}.padHead button:last-child{flex:0 0 40px;font-size:18px}
+body.u6 .padHead button{border:0;border-radius:0;border-top:3px solid transparent;background:none;color:var(--dim)}body.u6 .padHead button.on{border-color:var(--g);background:var(--panel);color:#fff;font-weight:600}
+#padRoom{flex:1;min-height:0;overflow:auto;padding:12px;font-size:14px}#padRoom input{padding:6px 8px}
+body.u6 #padRoom textarea{padding:10px 12px}#padRoom .padField>textarea{min-height:calc(100vh - 190px)}
 body.u6 button,body.u6 select,body.u6 input{border-color:var(--line);background:var(--up);border-radius:5px}
 body.u6 button:hover{border-color:var(--g)}
 body.u6 button.on{background:var(--g);color:#17190f;border-color:var(--g)}
@@ -108,7 +114,7 @@ body.u6 .row6 button{height:32px;padding:0 4px;font-size:12px;white-space:nowrap
 body.u6 #info{color:var(--dim);margin:8px 0}
 body.u6 #docOpts{margin-top:10px}body.u6 #docOpts .row{margin:5px 0}
 body.u6 #docOpts small{color:var(--dim);margin:8px 0 4px}
-@media(max-width:1280px){body.u6:not(.focus){grid-template-columns:264px minmax(0,1fr) 250px}#title55{display:none}}
+@media(max-width:1280px){body.u6:not(.focus){grid-template-columns:264px minmax(0,1fr) 250px}body.u6.pad62:not(.focus){grid-template-columns:264px minmax(0,1fr) 300px 250px}#title55{display:none}}
 @media(max-width:1120px){body.u6>header button,body.u6>header #lib{padding:0 6px}.sep6{margin:0 2px}}
 
 /* compact */

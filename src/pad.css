@@ -1,0 +1,6 @@
+/* Writing the story, on the first page and next to the canvas. */
+.padField textarea{display:block;width:100%;min-height:180px;padding:10px 12px;background:#1a1b1e;color:inherit;border:1px solid var(--line);border-radius:6px;font:inherit;line-height:1.65;resize:vertical;field-sizing:content}
+.padTell{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:20px;margin:4px 0 0;font-size:12.5px;color:var(--dim)}.padTell.bad{color:#ffd38a}.padTell button{padding:3px 9px}
+.padCast{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-bottom:10px}.padCast:empty{margin:0}
+.padCard{padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.padCard>span{margin-right:10px;color:var(--dim)}
+.padRow{display:flex;gap:6px;margin-bottom:6px}.padRow input{flex:1;min-width:0;font-weight:600}.padField .padCard textarea{min-height:92px}

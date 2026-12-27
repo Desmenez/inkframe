@@ -361,6 +361,7 @@ EPISODE_NAME='\u0e15\u0e2d\u0e19\u0e17\u0e35\u0e48 '
 def read_story():
     # stories: id, name. items (episodes): id, name, story, thumb. chars: the shared characters. The drawings are never
     # in here: when this file is lost, every episode that has a file comes back in its story, only the names are new.
+    # Written text is only here: 'plot' and 'cast' (characters: id, name, text) of a story, 'script' of an episode.
     out=None
     for path in (storyfile,storyfile.with_suffix('.bak')):
         try:
@@ -445,6 +446,31 @@ def write_story(s):
         spare.write_bytes(read_doc(storyfile))
         spare.replace(storyfile.with_suffix('.bak'))
     tmp.replace(storyfile)
+def written(part,v):
+    if part=='cast':
+        if not isinstance(v,list) or len(v)>500:raise ValueError('long')
+        for c in v:
+            if set(c)!={'id','name','text'} or not re.fullmatch('[a-f0-9]{12}',c['id']) or not isinstance(c['name'],str) or not isinstance(c['text'],str):raise ValueError('cast')
+            if len(c['name'])>120 or len(c['text'])>20000:raise ValueError('long')
+    elif not isinstance(v,str):raise ValueError('text')
+    elif len(v)>200000:raise ValueError('long')
+    return v
+def fill_text(s,old):
+    # From a backup: only text that is empty here, and stories that are gone but had text.
+    count=0
+    for name,parts in (('stories',('plot','cast')),('items',('script',))):
+        for v in old[name]:
+            here=next((i for i in s[name] if i['id']==v['id']),None)
+            if not here:
+                if name=='stories' and any(v.get(k) for k in parts):
+                    s[name].append(dict(v))
+                    count+=1
+                continue
+            for k in parts:
+                if v.get(k) and not here.get(k):
+                    here[k]=v[k]
+                    count+=1
+    return count
 def change_story(p):
     with gate:
         s=read_story()
@@ -462,6 +488,16 @@ def change_story(p):
             more['added']=uuid.uuid4().hex[:12]
             stories.append(dict(id=more['added'],name=name or STORY_NAME+str(len(stories)+1)))
         elif action=='title':book['name']=name or book['name']
+        elif action=='write':
+            # 'was': the text the page started from. Other text here means that another window saved meanwhile.
+            part=p['part']
+            if part not in ('plot','cast','script'):raise ValueError('part')
+            home=next((v for v in (items if part=='script' else stories) if v['id']==p['id']),None)
+            if not home:raise ValueError('episode' if part=='script' else 'story')
+            value,now=written(part,p['value']),home.get(part) or ([] if part=='cast' else '')
+            if now==value:return show_story(s)
+            if now!=p['was']:raise ValueError('changed')
+            home[part]=value
         elif action=='bin':book['trash']=bool(p['trash'])
         elif action=='rename':item['name']=name or item['name']
         elif action=='move':
@@ -651,9 +687,10 @@ def make_copy():
         if mark:marks[rel]=(mark,k)
     kinds=('.inkframe','.bak','.json','.sqlite3')
     with gate: # only reading here: a slow backup disk must not hold up saving
-        if not any(p.stat().st_size for p in folder.glob('*.inkframe')):return False # nothing drawn yet
+        s=read_story()
+        if not any(p.stat().st_size for p in folder.glob('*.inkframe')) and not any(v.get(k) for v in [*s['stories'],*s['items']] for k in ('plot','cast','script')):return False # nothing drawn or written yet
         got=[read('project/'+p.name,p) for p in sorted(folder.iterdir()) if p.suffix in kinds]
-        got.append(('index',None,show_story(read_story())))
+        got.append(('index',None,show_story(s)))
     for g in got:keep(g)
     del got
     for name,where in (('library',root/'library'),('history',history)):
@@ -767,7 +804,7 @@ def restore(p):
                 then=next((v for v in index['stories'] if v['id']==home),dict(id=home,name=STORY_NAME+'1'))
                 book=next((v for v in s['stories'] if v['id']==home),None)
                 if not book:s['stories'].append(dict(then))
-                elif not any(v['story']==home and episode(v['id']).exists() for v in s['items']):book.update(then)
+                elif not any(v['story']==home and episode(v['id']).exists() for v in s['items']):book.update({k:v for k,v in then.items() if not (k in ('plot','cast') and book.get(k))})
                 if not whole:next(v for v in s['stories'] if v['id']==home).pop('trash',None)
                 item={k:v for k,v in i.items() if k!='saved'}
                 at=next((k for k,v in enumerate(s['items']) if v['id']==i['id']),None)
@@ -788,8 +825,9 @@ def restore(p):
                 if any(v['id']==c['id'] for v in s['chars']):continue
                 if not whole:c['also']=sorted({*c.get('also',[]),*(i['story'] for i,_ in ready)})
                 s['chars'].append(c)
+            if whole:more['extra']=fill_text(s,index)
             write_story(s)
-        if whole:more['extra']=restore_rest(base,files)
+        if whole:more['extra']+=restore_rest(base,files)
         return show_story(s,**more)
 def restore_rest(base,files):
     # Library, brushes, AI history and the old project: only what does not exist here.
